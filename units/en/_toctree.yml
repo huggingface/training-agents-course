@@ -8,3 +8,24 @@
     title: "Setup"
   - local: unit0/troubleshooting
     title: "Troubleshooting"
+
+- title: "1. Foundations: what it means to train an agent"
+  sections:
+  - local: unit1/introduction
+    title: "Introduction"
+  - local: unit1/from-responses-to-trajectories
+    title: "From responses to trajectories"
+  - local: unit1/vocabulary
+    title: "Key terms"
+  - local: unit1/anatomy-of-a-trace
+    title: "Anatomy of an agent trace"
+  - local: unit1/evaluating-agents
+    title: "Evaluating agents"
+  - local: unit1/hands-on
+    title: "Hands-on: measure your baseline"
+  - local: unit1/quiz
+    title: "Quiz"
+  - local: unit1/advanced
+    title: "Advanced: going further"
+  - local: unit1/conclusion
+    title: "Conclusion"
