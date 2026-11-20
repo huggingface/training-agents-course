@@ -1,0 +1,17 @@
+__pycache__/
+*.pyc
+.venv/
+.env
+.DS_Store
+node_modules/
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+# Rendered diagrams are served from the course-images dataset
+diagrams/*/preview/
+diagrams/interactive/site/
+# Final certificate task files hold gold answers: never commit them
+spaces/final-certificate/**/tasks.jsonl
+spaces/final-certificate/standin/
+spaces/final-certificate/hidden/

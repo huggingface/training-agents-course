@@ -1,0 +1,56 @@
+# Troubleshooting
+
+When a job fails, start with these two commands:
+
+```bash
+hf jobs inspect <job_id>          # status, and the error message if it failed
+hf jobs logs --tail 200 <job_id>  # the last lines the script printed
+```
+
+Then look for what you see in this list:
+
+- [The job stops at its timeout](#the-job-stops-at-its-timeout)
+- [The job is killed with "OOMKilled"](#the-job-is-killed-with-oomkilled)
+- [A job fails after you change your token](#a-job-fails-after-you-change-your-token)
+- [The evaluation says "vLLM server never came up"](#the-evaluation-says-vllm-server-never-came-up)
+- [A trained model looks broken](#a-trained-model-looks-broken)
+- [`ServerDisconnectedError ... retry 1/3` lines in Unit 6](#serverdisconnectederror--retry-13-lines-in-unit-6)
+- [A token shows up in a log, a trace or a dataset](#a-token-shows-up-in-a-log-a-trace-or-a-dataset)
+- [A script fails after you change package versions](#a-script-fails-after-you-change-package-versions)
+
+Problems specific to one exercise are explained on its hands-on page.
+
+## The job stops at its timeout
+
+The job ends at exactly its `--timeout` and the logs stop before the result lines. Run times vary between runs, and some changes make them much longer (more steps, thinking turned on, a bigger model, longer episodes in Unit 5). Keep the timeout from the page, raise it when you make the run longer, and check in the logs how far it got before you launch it again.
+
+## The job is killed with "OOMKilled"
+
+`hf jobs inspect` shows `exit code: 137. Reason: OOMKilled`. The machine ran out of RAM (not GPU memory). Use the GPU the page gives. Smaller flavors like `a10g-small` have less RAM than `l4x1`, even if the GPU is similar.
+
+## A job fails after you change your token
+
+A job fails while loading a dataset or at the end when it pushes the model, although the same command worked before. A job keeps the token it was launched with, so if you delete or replace that token while it runs, its requests are refused from then on. Log in with the new token (`hf auth login`) and launch it again. Replace tokens when no job needs them, unless the token has leaked.
+
+## The evaluation says "vLLM server never came up"
+
+vLLM, the inference engine the scripts use, failed while starting, and the script prints its error lines. Read them first. Two common causes:
+
+- **Optional speedups that need CUDA tools the Jobs image doesn't have.** The scripts set `VLLM_USE_FLASHINFER_SAMPLER=0` and `VLLM_USE_DEEP_GEMM=0`. Keep them if you write your own script.
+- **A tokenizer that vLLM's version of transformers can't read.** Serve the trained model with the base model's tokenizer, since training doesn't change it. In Units 1 to 4, pass `--tokenizer Qwen/Qwen3-1.7B` to the evaluation script. The Unit 5 evaluation script already serves every model with `Qwen/Qwen3.5-2B`'s tokenizer.
+
+## A trained model looks broken
+
+A trained model scores far below the page, and its tool calls have extra brackets or broken JSON. The cause can be how the checkpoint is served, so run a few problems with `--print-samples 3` and read what the model wrote. The training scripts patch the saved files for this reason, copying the base model's tokenizer files and a top-level `rope_theta` into the checkpoint's config, and they pin their package versions. Keep both if you change a script, and serve a trained model with `--tokenizer Qwen/Qwen3-1.7B`.
+
+## `ServerDisconnectedError ... retry 1/3` lines in Unit 6
+
+A few of these lines in an async run are harmless. The connection to the vLLM server drops now and then and the client retries. If they keep coming and the run stops, launch it again.
+
+## A token shows up in a log, a trace or a dataset
+
+You find a string starting with `hf_` in something a job printed or saved. Revoke the token in your [token settings](https://huggingface.co/settings/tokens) first, then clean up. A private repo isn't a safe place for a live token. Before you share a log or push a dataset of agent outputs, search it for the token patterns listed in [Setup](./setup) (`hf_`, `sk-`, `ghp_`, `AKIA` and `-----BEGIN`), or run [`safeagents scrub`](https://github.com/huggingface/safeagents#publishing-trajectories), which masks tokens, API keys and other credentials. [Setup](./setup) explains how to keep tokens away from model-written code.
+
+## A script fails after you change package versions
+
+An unknown argument, or a package that can't be installed, after you change a version in a script's header. Libraries change between versions (transformers v5 removed `warmup_ratio`, for example), and they depend on each other: the TRL version limits vLLM, which limits transformers and PyTorch. Keep the pinned versions, which are the ones we ran. If you change one, change them together and check that they resolve with `uv pip compile`.

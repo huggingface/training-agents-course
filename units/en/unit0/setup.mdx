@@ -1,0 +1,141 @@
+# Setup
+
+By the end of this page you'll have the `hf` command line tool and the course scripts, you'll have run your first job on HF Jobs, and you'll have seen what a training curve looks like in Trackio.
+
+## 1. Install uv and the hf CLI
+
+The course scripts are run with [uv](https://docs.astral.sh/uv/), which installs each script's dependencies for you. Install it following the [uv installation guide](https://docs.astral.sh/uv/getting-started/installation/).
+
+Then install the `hf` command line tool and log in with your Hugging Face account:
+
+```bash
+curl -LsSf https://hf.co/cli/install.sh | bash
+hf auth login
+```
+
+`hf auth login` asks for an access token. Create one just for this course, with only what the course needs, and delete it when you finish:
+
+1. Open your [token settings](https://huggingface.co/settings/tokens), click **Create new token** and choose **Fine-grained**.
+2. Under **Repositories**, check **Read contents of your repos**, **Write contents/settings of your repos** and **Create repos and read/write/manage repos created by this token**. Your jobs create repos, push models and datasets to them, create the private Trackio Space where the curves go, and read your private models back to evaluate them. The certificate also needs you to make one model public, which changes a repo setting. Leave the gated-repo permissions unchecked.
+3. Under **Jobs**, check the permission to start and manage Jobs on your behalf.
+4. Leave everything else unchecked: no organization, no gated repos, no Inference Providers. The only part of the course that calls Inference Providers is an optional example in Unit 6, which says so where it's used.
+
+> [!NOTE]
+> This list may not cover every command in the course. If a command fails with a 401 or 403 error, the token is missing a permission. Edit the token in your [token settings](https://huggingface.co/settings/tokens), add the permission the error points to, and run the command again.
+
+A classic write token also works, but it can do much more if it leaks. Unit 1 doesn't use the write access, since its job only downloads a public model and dataset. From Unit 2 on, your training jobs push models and datasets to your account. Those commands pass `-s HF_TOKEN`, which gives the job the token you logged in with as a secret. The evaluation jobs don't get it. They read your private model as a volume, which the platform mounts with your permissions, so nothing inside the job holds a token.
+
+Check that it worked:
+
+```bash
+hf auth whoami
+```
+
+It prints your username.
+
+> [!WARNING]
+> **Keep your token away from the model's code.** In this course, models write code and your jobs run it. Anything that code can read can end up in a log, a trace or a dataset. A few habits that keep your token safe:
+> - Never pass it to the environment where model-written code runs. The course scripts start that environment without any tokens, so keep it that way when you change them.
+> - Before you share a log or a trace, or push a dataset made of agent outputs, search it for token patterns like `hf_`, `sk-`, `ghp_` and `AKIA`, and for private keys (`-----BEGIN`), and remove anything you find.
+
+## 2. Get the course scripts
+
+The hands-on exercises run scripts from the [course repository](https://github.com/huggingface/training-agents-course). Clone it, and run every course command from its root folder:
+
+```bash
+git clone https://github.com/huggingface/training-agents-course
+cd training-agents-course
+```
+
+## 3. Run your first job
+
+This job runs one line of Python on a basic CPU, which costs less than a cent:
+
+```bash
+hf jobs run --flavor cpu-basic python:3.12 python -c "print('Hello from HF Jobs')"
+```
+
+The command prints the job ID and a link to the job page, then streams the logs. After a short wait you should see:
+
+```text
+Hello from HF Jobs
+```
+
+These commands help you keep track of your jobs:
+
+```bash
+hf jobs ps                 # list your running jobs
+hf jobs logs <job_id>      # print the logs of a job
+hf jobs inspect <job_id>   # status, and the error message if it failed
+hf jobs cancel <job_id>    # stop a job
+```
+
+The course scripts run with `hf jobs uv run`, a variant that runs a Python script and installs the dependencies listed at the top of the file. You'll use it for the first time in Unit 1.
+
+## 4. See a curve in Trackio
+
+Save this script as `first_run.py`, anywhere you like, for example the repo root. It doesn't train anything. It logs a made-up loss that goes down, so you can see what a training curve looks like in Trackio:
+
+```python
+# /// script
+# dependencies = ["trackio"]
+# ///
+
+import math
+
+import trackio
+
+trackio.init(project="training-agents-course", name="setup-check")
+for step in range(50):
+    trackio.log({"loss": 2.0 * math.exp(-step / 15) + 0.1})
+trackio.finish()
+```
+
+The comment block at the top lists the script's dependencies, and uv reads it to install them. Run the script, then open the dashboard (`uvx` runs the `trackio` command without installing it):
+
+```bash
+uv run first_run.py
+uvx trackio show --project "training-agents-course"
+```
+
+The dashboard opens in your browser with one run, `setup-check`, and its `loss` curve. A training job on HF Jobs can't open a dashboard on your machine, so the course training scripts send their curves to a private Space on the Hub instead. Unit 2 shows how.
+
+## 5. Set up your code agent (optional)
+
+If you work with a code agent, you can install the `hf-cli` skill from [Hugging Face Skills](https://github.com/huggingface/skills), which teaches the agent the `hf` commands used in this course. It's optional. Many agents already handle the `hf` commands without it.
+
+<hfoptions id="agent">
+
+<hfoption id="Claude Code">
+
+```bash
+hf skills add hf-cli --claude
+```
+
+This installs the skill in `.agents/skills` in the current directory and links it where Claude Code looks for skills. Add `--global` to install it for your user instead.
+
+</hfoption>
+
+<hfoption id="Codex, OpenCode, Pi">
+
+```bash
+hf skills add hf-cli
+```
+
+This installs the skill in `.agents/skills` in the current directory. Add `--global` to install it for your user instead.
+
+</hfoption>
+
+</hfoptions>
+
+With or without the skill, check that your agent can use the `hf` CLI. Ask it:
+
+```text
+Use the hf CLI to tell me which Hugging Face account I'm logged in with.
+```
+
+It should run `hf auth whoami` and answer with your username.
+
+## You're ready
+
+You have everything you need for the course. If a job fails later on, check the [Troubleshooting](./troubleshooting) page. In [Unit 1](../unit1/introduction) you'll learn what changes when the model you train is an agent, and you'll measure how well a small model solves coding tasks before any training.
