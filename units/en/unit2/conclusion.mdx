@@ -1,0 +1,17 @@
+# Conclusion
+
+In this unit you learned:
+
+- How to build an SFT dataset for an agent: run a stronger **teacher** in the same harness, and keep only the runs that pass the tests (**rejection sampling**).
+- What a **trace dataset** looks like (`messages` and `tools`), and how the chat template turns it into tokens.
+- Why the loss only counts the **assistant turns**, and how TRL finds them.
+- That SFT raised our agent's score from 0.480 to 0.719 in one job, a gain of 0.239 with a 95% interval far above 0, and that in our evaluations it **recovered from its errors less often** than before training, which fits traces that almost never contained an error.
+
+Because SFT trains on someone else's runs, the student never sees its own mistakes and gets little practice at fixing them. In the next unit the student writes its own attempts, and the teacher gives its probabilities for every token of them.
+
+## Go deeper
+
+- [SFT on agent traces (livestream)](https://www.youtube.com/watch?v=rNgUoH7Wbv8&t=2460s): from 41:00, the SFT loss and masking written in plain PyTorch, then the training curves in Trackio. Its mask covers only the user's turns, while the course also masks the tool results
+- [OpenEnv tutorial: SFT warmup](https://huggingface.co/docs/openenv/tutorials/sft-warmup)
+- [SFT Trainer docs](https://huggingface.co/docs/trl/sft_trainer)
+- [Post-Training AI](https://www.oreilly.com/library/view/post-training-ai/0642572382193/), a book by Ben Burtenshaw (O'Reilly, early release) that follows one model through SFT, preference learning and RL with TRL
