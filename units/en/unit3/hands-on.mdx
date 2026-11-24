@@ -1,0 +1,91 @@
+# Hands-on: on-policy distillation
+
+In this exercise you distill Qwen3-8B into Qwen3-1.7B on the agent's task, with [`scripts/unit3/train_distill.py`](https://github.com/huggingface/training-agents-course/blob/main/scripts/unit3/train_distill.py). One HF Job loads the student and the teacher on the same GPU, generates with the student, scores with the teacher and pushes the trained model as a private repo.
+
+## The first turn
+
+The agent works over several turns, running code in a live Python session between them. This script trains only its **first turn**. The student gets the same prompt and the same `run_python` tool description as in the evaluation, and writes its first turn, which is usually the tool call that defines the function. The tool is never run (`max_tool_calling_iterations=0`). The teacher scores that first turn token by token.
+
+On MBPP the first attempt decides most of the score. For Unit 2's teacher, Qwen3-32B, the first turn was usually enough: in 80% of the traces it kept, it called the tool once and then gave its answer. The student takes about 3.4 model turns per run in the baseline evaluation, and this training doesn't touch the later ones, where the agent reads an error and fixes its code. `DistillationTrainer` can train those too, running every episode in the coding environment. On MBPP that tied with the first turn at more than five times the cost ([evaluation page](./evaluate#distilling-whole-episodes)), so the hands-on trains the first turn.
+
+## Run it
+
+From the root of the course repository, replacing `<you>` with your Hub username:
+
+```bash
+hf jobs uv run \
+  --flavor a100-large \
+  --timeout 1h \
+  -s HF_TOKEN \
+  scripts/unit3/train_distill.py \
+  --push-to <you>/qwen3-1.7b-distill \
+  --trackio-space-id <you>/training-agents-course-trackio
+```
+
+This job takes a while. To get your terminal back, add `--detach` after `run` and follow the logs with `hf jobs logs -f <job_id>`, as in [Unit 1](../unit1/hands-on).
+
+As in [Unit 2](../unit2/hands-on), `--trackio-space-id` sends the training curves to a private Trackio Space in your account, where this run shows up as `unit3-distill`.
+
+It takes about 25 minutes on an A100 (`a100-large`, $2.50 per hour), so around $1. Training is about 15 minutes, the rest is installing packages and loading both models.
+
+You can also hand this page to your code agent. It can read the `.md` version and run the same command. See [Working through the course with your agent](../unit0/onboarding#working-through-the-course-with-your-agent).
+
+
+## What to expect
+
+The trainer logs every five steps. The main number is `loss`, the divergence between the student's and the teacher's probabilities on the student's own completions. By default it's the reverse KL, computed at every completion token and averaged over the tokens of the batch. It should go down over the run, with some noise from step to step, because every step sees different prompts.
+
+In our runs of this script, `loss` was about 0.45 at the first log (step 5) and dropped to about 0.30 by step 40. Most of the drop happens there. After that it moved between about 0.26 and 0.33, and it ended at 0.27 to 0.29 at step 150. The job logs print these values too, so you can compare your run without Trackio.
+
+<figure class="image text-center">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit3-distill-loss.html" title="Distillation loss" width="100%" style="border: 0; height: max(398px, min(448px, calc(456px - (100vw - 320px) * 0.36), calc((562px - 100vw) * 4000)), min(418px, calc(426px - (100vw - 562px) * 0.06), calc((100vw - 561px) * 4000), calc((1024px - 100vw) * 4000)));" loading="lazy"></iframe>
+  <figcaption>The distillation loss of our latest run drops from about 0.45 to about 0.30 by step 40 and then levels off at about 0.30. The grey band is the range over our three runs, which stay within 0.02 of each other.</figcaption>
+</figure>
+
+## Inside the script
+
+The core of `train_distill.py`:
+
+```python
+from trl import DistillationConfig, DistillationTrainer
+
+trainer = DistillationTrainer(
+    model="Qwen/Qwen3-1.7B",          # the student
+    teacher_model="Qwen/Qwen3-8B",
+    train_dataset=dataset,            # MBPP problems as prompts, no answers
+    tools=[run_python],               # gives the prompt the tool's name, description and arguments
+    args=DistillationConfig(
+        max_tool_calling_iterations=0,  # first turn only, the tool is never run
+        chat_template_kwargs={"enable_thinking": False},
+        use_vllm=True,                  # the student generates its attempts with vLLM
+        vllm_gpu_memory_utilization=0.25,
+        gradient_accumulation_steps=4,
+        learning_rate=2e-6,
+        max_steps=150,
+    ),
+)
+trainer.train()
+```
+
+The dataset only has prompts. The student writes its own first turn, the teacher scores every token of it, and the loss pulls the student's probabilities toward the teacher's. `run_python` is a plain Python function with a docstring, which TRL turns into the tool schema.
+
+## Training settings
+
+The Default column is what `DistillationConfig` uses in TRL 1.18 when a setting isn't passed:
+
+| Setting | Value | Default | Why |
+|---|---|---|---|
+| teacher | Qwen3-8B | none, required | same tokenizer as the student, fits on the same GPU |
+| `max_tool_calling_iterations` | 0 | no limit | first turn only, the tool isn't run |
+| `gradient_accumulation_steps` | 4 | 1 | 32 prompts per step, 8 at a time (the default batch size per device) |
+| `max_steps` | 150 | set by the epochs | about 4,800 prompts, so each of the 464 training problems about ten times |
+| `learning_rate` | 2e-6 | 1e-6 | twice the default. Still small, as is common when a model trains on its own generations |
+| `use_vllm` | `True` | `False` | the student generates with vLLM, inside the training process (the default `vllm_mode="colocate"`) |
+| `vllm_gpu_memory_utilization` | 0.25 | 0.3 | leaves more memory for the student and the teacher, which share the GPU |
+| `temperature` | 1.0 | 1.0 | default. The same sampling as the evaluation |
+
+The script loads both models in `bfloat16` so they fit next to each other and next to vLLM on one 80 GB GPU.
+
+## Try a change
+
+Our run used 150 steps, so each training problem came up about ten times. Run it again with `--max-steps 75`, a new `--push-to` and a new `--run-name`, and evaluate it. If the score lands close to ours (0.61 to 0.64), half the training was enough, and the run costs about a third less (the setup time stays the same). We haven't run this.
