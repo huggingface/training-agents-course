@@ -1,0 +1,22 @@
+# Introduction
+
+<img src="https://huggingface.co/datasets/training-agents-course/course-images/resolve/main/thumbnails/unit6.png" alt="Unit 6: Harnesses and scale" width="100%"/>
+
+In Unit 5 the data-analysis agent trained inside its environment, over episodes of up to ten turns, and got a reward for the answer it gave at the end. It was also the slowest run of the course, about 1.5 to 2 hours of training on an A100, because every step waited for the longest episode of the batch.
+
+Labs that train agents use the same setup at a larger scale. Their episodes last minutes or hours, thousands run at once, each in its own sandbox, and the agent often runs inside a real product like a coding assistant instead of a loop written for training.
+
+This unit keeps Unit 5's agent, Qwen3.5-2B answering questions about real data files with `run_python` and `submit_answer`, and its tasks and reward. What changes is how the rollouts are produced and how they reach the trainer.
+
+In this unit you'll learn:
+
+- **Why the trainer waits** in the synchronous setup of Unit 5, and how async RL keeps generation and training running at the same time.
+- **Why every rollout gets its own sandbox**, and what has to stay out of it.
+- **How to train through a real agent harness**, like OpenCode, instead of a training loop that imitates it.
+- **What training with several harnesses at once adds**, from published results.
+
+A note on words. In Unit 1, the **scaffolding** was what the model works from (the system prompt, the tool descriptions, the answer format) and the **harness** was the loop that runs it. Products like OpenCode, Claude Code or Codex come with both, so in this unit "a product's harness" means the whole agent around the model, its loop and its scaffolding together.
+
+In the hands-on exercise you'll train the Unit 5 agent again with TRL's `AsyncGRPOTrainer` and compare it with the synchronous run. It needs two GPUs, and in our run training took about 35 minutes, around $7 on two H200s.
+
+Training through a real harness with RL is not part of the hands-on, since each rollout is a full agent run in a container and costs much more than the rest of the course. The harness pages link to the TRL examples if you want to run them on your own budget, and an optional, cheaper exercise fine-tunes the same model on traces of the OpenCode agent.

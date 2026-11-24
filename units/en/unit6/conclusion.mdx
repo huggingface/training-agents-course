@@ -1,0 +1,70 @@
+# Conclusion
+
+In this unit you learned:
+
+- **Async RL** (`AsyncGRPOTrainer`) generates and trains at the same time on separate GPUs, and corrects for attempts up to `max_staleness` updates old.
+- Every rollout gets its **own sandbox**, and nothing secret goes inside.
+- To train an existing agent, you **train through its harness**, with a capture proxy that records the exact tokens of every model call.
+- On the data-analysis agent, async training scored 0.428 against 0.279 for the synchronous run, in about a third of the wall-clock time, with twice the GPUs and on five and a half times as many training tasks ([evaluate page](./evaluate)).
+- SFT on OpenCode's traces scored 0.006 in the course's own harness, against 0.205 for the base model, because it kept calling OpenCode's tools ([optional exercise](./training-through-a-harness#optional-sft-on-a-black-box-agents-traces)).
+
+## Results across the course
+
+Units 1 to 4 trained Qwen3-1.7B on MBPP coding problems, scored by the share of hidden tests passed. Units 5 and 6 trained Qwen3.5-2B to answer questions about real data files, scored by whether the answer is right. The two tasks are scored differently, so only compare methods within the same table.
+
+| Unit | Method on MBPP (Qwen3-1.7B) | Score | Gain over no training, 95% interval | Recovered after a tool error |
+|---|---|---|---|---|
+| 1 | No training | 0.480 | | 28.1% |
+| 2 | SFT on a teacher's traces | 0.719 | +0.239 [+0.194, +0.283] | 22.2% |
+| 3 | On-policy distillation, first turn | 0.618 | +0.138 [+0.101, +0.175] | 28.0% |
+| 4 | GRPO on the first turn | 0.639 | +0.158 [+0.122, +0.196] | 12.9% |
+
+The four MBPP models ran in one evaluation job, on the 257 test problems with 3 runs each ([Unit 4 evaluate page](../unit4/evaluate#our-results)). Every method raised the score, first-turn GRPO and distillation tied (+0.020 [-0.002, +0.042] between them), and both stayed below SFT. After SFT and first-turn GRPO the agent recovered from tool errors less often than the base model, although recovery is the [noisiest column](../unit1/evaluating-agents#noise-in-the-recovery-rate).
+
+| Unit | Method on data analysis (Qwen3.5-2B) | Score | Recovered after a tool error |
+|---|---|---|---|
+| 5 | No training | 0.205 | 14.6% |
+| 5 | GRPO on the first turn, two seeds | 0.277 and 0.125 | 21.7% and 8.4% |
+| 5 | GRPO in the environment, two seeds | 0.279 and 0.264 | 18.7% and 15.6% |
+| 6 | Async GRPO in the environment | 0.428 | 33.0% |
+| 6 | SFT on OpenCode traces, evaluated in the course's harness | 0.006 | 0.6% |
+
+All rows come from one evaluation job ([Unit 5 evaluate page](../unit5/evaluate#our-results)), on the 61 eval tasks with 8 attempts each. The same model can score a few points differently in another job ([Unit 7](../unit7/certificate#why-the-base-model-runs-in-your-job)), so compare rows within one job. The two seeds of first-turn GRPO went in opposite directions ([Runs vary too](../unit5/evaluate#runs-vary-too)). Async GRPO gained 22.3 points [+15.8, +28.9] over the base model and 15.0 [+9.0, +21.3] over GRPO over episodes, but it trained on more tasks. Each method got a few short, untuned runs, so a longer or matched run could change the order.
+
+<figure class="image text-center">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit6-course-results.html" title="The whole course in one chart" width="100%" style="border: 0; height: max(min(962px, calc((332px - 100vw) * 4000)), min(924px, calc((100vw - 331px) * 4000), calc((392px - 100vw) * 4000)), min(884px, calc((100vw - 391px) * 4000), calc((512px - 100vw) * 4000)), min(844px, calc((100vw - 511px) * 4000), calc((644px - 100vw) * 4000)), min(712px, calc((100vw - 643px) * 4000)));" loading="lazy"></iframe>
+  <figcaption>The two tables above as a chart, one panel per task, each with its own axis and each from one evaluation job. Switch between the score and recovery after a tool error.</figcaption>
+</figure>
+
+## Which method when
+
+For agents like the course's, our runs suggest:
+
+- **A stronger model to copy from.** SFT on its traces (Unit 2) moved the MBPP score the most, if you can filter the traces with a check. Traces from another harness may not carry over.
+- **A teacher with the student's tokenizer.** On-policy distillation (Unit 3) kept recovery close to the base model. [GOLD](../unit3/advanced) drops the shared tokenizer.
+- **A check but no teacher.** GRPO on the first turn (Unit 4) when one turn can do most of the work, or on whole episodes (Unit 5) when the agent needs several turns to explore.
+- **Long or uneven episodes.** Train asynchronously, as long as you have a second GPU.
+- **An agent that already exists as a product.** Train through its harness, and start with SFT on its traces if the base model rarely solves the tasks.
+
+Credit assignment, one of the three challenges from Unit 1, is still open in our runs, since GRPO gives every token of an episode the same advantage.
+
+## Where to go next
+
+[Unit 7](../unit7/introduction) is the final project, where you train your own model on these tasks for the Final certificate. After it, repeat the course loop (evaluate, train, evaluate both in one job) on a task of your own, built from [Unit 5's guide](../unit5/build-your-own-environment), or on another model with `--model` and `--models`.
+
+## Go deeper
+
+- [Async GRPO Trainer docs](https://huggingface.co/docs/trl/async_grpo_trainer)
+- [Keep the Tokens Flowing: lessons from 16 open-source RL libraries](https://huggingface.co/blog/async-rl-training-landscape)
+- [Async GRPO with LoRA across HF Jobs](https://huggingface.co/blog/asyncgrpo-lora-hfjobs)
+- [Training a coding agent through a harness you did not write (conference talk)](https://youtu.be/tjcQCnSk620): 24 minutes on the capture proxy, one sandbox per rollout and a demo run with OpenCode
+- [The ultimate guide to multi-harness RL](https://huggingface.co/spaces/FineEnvs/multi-harness-rl)
+- [Slides for the multi-harness RL guide](https://huggingface.co/spaces/FineEnvs/multi-harness-rl-slides)
+- [Harness adapters: safe RL for efficient agentic development](https://huggingface.co/blog/harness-hub/harness-adapters)
+- [Harness adapters at scale](https://huggingface.co/blog/harness-hub/harness-adapters-at-scale)
+- [safeagents](https://github.com/huggingface/safeagents): a proxy that checks every tool call an agent makes, in any harness
+- [One sandbox per rollout, or how labs run RL for agents in 2026](https://huggingface.co/blog/sergiopaniego/rl-environments-2026)
+- [OpenEnv harnesses](https://huggingface.co/docs/openenv/tutorials/harnesses)
+- [TRL `async_grpo_harbor` example](https://github.com/huggingface/trl/tree/main/examples/async_grpo_harbor)
+- [SFT on coding agent traces (TRL example)](https://github.com/huggingface/trl/tree/main/examples/sft_agent_traces)
+- [OpenEnv data-analysis environment](https://github.com/openenv/OpenEnv/tree/main/envs/data_analysis_env)

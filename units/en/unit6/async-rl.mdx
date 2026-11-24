@@ -1,0 +1,87 @@
+# Async RL
+
+## Where the time goes
+
+`GRPOTrainer`, the trainer of Units 4 and 5, takes turns. vLLM generates the attempts for a batch, then the trainer computes advantages and updates the weights. In Unit 5 both shared one GPU (`vllm_mode="colocate"`). With vLLM on its own GPU, as labs run it, each GPU waits while the other works.
+
+Generation also lasts as long as the slowest attempt in the batch. Single answers have similar lengths, but agent episodes vary a lot. In Unit 5 one attempt may submit its answer in three turns and another keep hitting pandas errors for all ten, so toward the end of each generation phase the GPU mostly waits for a few long episodes.
+
+At a lab's scale the gap is larger. In the RL run behind [Reflection AI's Beam](https://reflection.ai/documents/beam-model-tech-report), the median rollout took about 12 minutes, but in roughly one training step out of five at least one rollout took more than six hours.
+
+## Generating and training at the same time
+
+Async RL puts generation and training on separate GPUs and keeps both busy. A vLLM server keeps generating attempts and puts the scored ones in a queue. The trainer takes what's in the queue, updates the weights and sends them to vLLM, and nobody waits for a whole batch.
+
+<figure class="image text-center">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit6-sync-async.html" title="Synchronous and asynchronous RL on the same timeline" width="100%" style="border: 0; height: max(min(637px, calc(646px - (100vw - 320px) * 0.36), calc((656px - 100vw) * 4000)), min(442px, calc(447px - (100vw - 656px) * 0.14), calc((100vw - 655px) * 4000), calc((1024px - 100vw) * 4000)), min(421px, calc((100vw - 1023px) * 4000), calc((1102px - 100vw) * 4000)), min(395px, calc((100vw - 1101px) * 4000), calc((1280px - 100vw) * 4000)), min(421px, calc((100vw - 1279px) * 4000), calc((1372px - 100vw) * 4000)), min(395px, calc((100vw - 1371px) * 4000)));" loading="lazy"></iframe>
+  <figcaption>Synchronous and asynchronous RL on the same timeline, with the GPUs that sit idle marked on each side.</figcaption>
+</figure>
+
+Labs report large gains from it. [GLM-5](https://huggingface.co/papers/2602.15763) credits its "new asynchronous reinforcement learning infrastructure" with improving post-training efficiency "drastically", and [Olmo 3](https://huggingface.co/papers/2512.13961) reports that updating weights without pausing generation made training "up to 4x faster with the same resources, without hurting accuracy".
+
+In TRL this is `AsyncGRPOTrainer`, stable since TRL 1.18.
+
+<figure class="image text-center">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit6-journey.html" title="One rollout through AsyncGRPOTrainer" width="100%" style="border: 0; height: max(min(912px, calc(945px - (100vw - 320px) * 1.5), calc((392px - 100vw) * 4000)), min(769px, calc(777px - (100vw - 392px) * 0.32), calc((100vw - 391px) * 4000), calc((720px - 100vw) * 4000)), min(415px, calc(437px - (100vw - 720px) * 0.14), calc((100vw - 719px) * 4000), calc((1024px - 100vw) * 4000)), min(615px, calc((100vw - 1023px) * 4000), calc((1038px - 100vw) * 4000)), min(415px, calc(427px - (100vw - 1038px) * 0.12), calc((100vw - 1037px) * 4000), calc((1280px - 100vw) * 4000)), min(615px, calc((100vw - 1279px) * 4000), calc((1308px - 100vw) * 4000)), min(415px, calc(417px - (100vw - 1308px) * 0.02), calc((100vw - 1307px) * 4000)));" loading="lazy"></iframe>
+  <figcaption>One rollout through AsyncGRPOTrainer. The worker and vLLM generate and score it, the queue hands it to the trainer, and the trainer sends the new weights back to vLLM.</figcaption>
+</figure>
+
+## The price: stale attempts
+
+When the trainer updates the weights, vLLM is still in the middle of some attempts, started by an older version of the model. That's **off-policy** data, as in [Unit 3](../unit3/off-policy-vs-on-policy), but from the same model a few updates ago, close enough that a correction can make up for the difference. The number of updates between the weights that started an attempt and the weights that train on it is its **staleness**.
+
+The trainer weights each token by the ratio between the probability the current model gives it and the probability vLLM gave when it sampled it, and leaves out tokens whose ratio falls outside a range (0.5 to 5 by default). It's the same idea as the importance sampling correction in `GRPOTrainer` ([Unit 4's advanced page](../unit4/advanced#generation-and-training-dont-see-the-same-model)). Too much staleness and the correction stops being reliable, so `max_staleness` caps it, 4 updates by default. Generation is held back when it gets that far ahead, and older attempts are dropped. Episodes that span a weight update are on the [advanced page](./advanced#the-default-loss-and-stale-tokens).
+
+The slider below shows the trade-off, with each episode colored by the weights it started on.
+
+<figure class="image text-center">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit6-staleness.html" title="Stale episodes and max_staleness" width="100%" style="border: 0; height: max(min(620px, calc((344px - 100vw) * 4000)), min(559px, calc(567px - (100vw - 344px) * 0.22), calc((100vw - 343px) * 4000), calc((656px - 100vw) * 4000)), min(407px, calc(440px - (100vw - 656px) * 0.16), calc((100vw - 655px) * 4000), calc((1024px - 100vw) * 4000)), min(407px, calc((100vw - 1023px) * 4000), calc((1134px - 100vw) * 4000)), min(381px, calc((100vw - 1133px) * 4000), calc((1280px - 100vw) * 4000)), min(407px, calc((100vw - 1279px) * 4000), calc((1404px - 100vw) * 4000)), min(381px, calc((100vw - 1403px) * 4000)));" loading="lazy"></iframe>
+  <figcaption>A toy async run with 8 episodes per step. At 0, generation waits for every update and the trainer waits for the slowest episode, as in the synchronous run. Higher values let generation run ahead, at the cost of training on older episodes and dropping the ones over the limit. The figure counts episodes. TRL counts the same limit in tokens and still lets generation run one step ahead at 0, so some of it arrives too stale and is dropped.</figcaption>
+</figure>
+
+## Differences from GRPOTrainer
+
+The reward, `environment_factory`, `num_generations` and the group advantage work as in Units 4 and 5. A few things differ:
+
+- **Two sets of GPUs.** vLLM runs as a separate server on its own GPU, with no colocate mode, so you need at least two GPUs.
+- **Groups that teach nothing are dropped.** When every attempt in a group gets the same reward, `GRPOTrainer` keeps the group and `AsyncGRPOTrainer` drops it. `frac_zero_std_groups`, the async version of Unit 4's `frac_reward_zero_std`, gives the share dropped.
+- **A different loss by default.** It weights each token by the ratio above and adds a correction term, and Unit 4's clipping only applies if you turn that term off ([Advanced](./advanced#the-default-loss-and-stale-tokens)).
+- **`max_completion_length` is per turn.** In `GRPOTrainer` it limits the whole episode after the prompt. In `AsyncGRPOTrainer` it limits each model turn, and vLLM's context length bounds the episode (`--max-model-len`, 65,536 tokens in the hands-on script).
+- **The script runs twice.** The rollout worker is a separate process that imports your script again, so put the training code under `if __name__ == "__main__":` and define the reward functions and the environment class at module level. Rewards also run in threads, which affects timeouts ([advanced page](./advanced#timeouts-in-reward-functions)).
+
+## Steps are packed by tokens
+
+`GRPOTrainer` puts a fixed number of groups in each optimizer step. `AsyncGRPOTrainer` fills each step up to a **token budget** instead. The trainer packs finished episodes into **rows**, each one sequence that goes through the model in one forward pass, with at most `token_budget` tokens. The hands-on script uses 4 rows of up to 32,768 tokens per step, about 131,000 tokens, and drops any episode longer than one row. Short episodes pack many to a step and long ones few, so every step needs a similar amount of work and memory. Our async run went through all 885 training tasks in 70 steps, about 13 tasks per step, and Unit 5's run took 40 steps for 160 tasks, 4 per step. With dropped groups on top, steps hold different amounts of data, so compare runs by tasks seen or wall-clock time, not steps.
+
+## When to use it
+
+Use it when attempts are long or uneven, as with agents and reasoning models. When they are short and similar, `GRPOTrainer` on one GPU is simpler and cheaper.
+
+## Check yourself
+
+Which of these statements about async RL is true?
+
+<Question
+choices={[
+  {
+    text: "In async RL, some attempts the trainer learns from were generated by an older version of the model",
+    explain: "Correct. vLLM keeps generating while the trainer updates, so some attempts were started before the latest update. The trainer corrects for it and caps how old they can be.",
+    correct: true
+  },
+  {
+    text: "Async RL makes each training step learn more from the same attempts",
+    explain: "Each step learns from the same group advantage as GRPO, with a slightly different loss by default. What async changes is that neither side waits for the other.",
+    correct: false
+  },
+  {
+    text: "In async RL, the trainer still waits for the slowest attempt of each batch before it updates",
+    explain: "That's the synchronous trainer of Unit 5. In async RL, generation and training run side by side, so the trainer updates as soon as it has enough finished groups.",
+    correct: false
+  },
+  {
+    text: "Async RL helps most when every attempt takes about the same time",
+    explain: "It helps most when attempts are long and uneven, because that's when a synchronous trainer waits the most.",
+    correct: false
+  }
+]}
+/>

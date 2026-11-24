@@ -1,0 +1,53 @@
+# Advanced: going further
+
+This page is optional. It covers details you'll meet with larger models, longer episodes or real harnesses.
+
+## Tuning staleness and concurrency
+
+Two settings control how far generation runs ahead of training:
+
+- **`max_staleness`** (4 by default) is how many weight updates old an attempt can be when the trainer takes it, and older ones are dropped. To avoid generating attempts only to drop them, a new group starts only while the queued tokens fit in `max(max_staleness, 1)` training steps, so even at 0 generation runs one step ahead. Raise it and the GPUs wait less, lower it and the trainer learns from fresher attempts.
+- **`max_concurrent_rollouts`** (512 by default) is the most attempts running at once. Each one holds an environment session, a vLLM connection and maybe a sandbox, so set it to what those can take. The course script sets 64, with room for 320 environment sessions, since the reward and pooled environments hold sessions too.
+
+The logs tell you which side is holding the run back. `sample/staleness_mean` is how old the trained attempts were, `rollout/queue_size` how many were waiting for the trainer, and `rollout/backpressure_s` how long generation waited for being too far ahead. A queue that's always full means the trainer is the bottleneck, and an empty one means generation is (the [`AsyncGRPOTrainer` docs](https://huggingface.co/docs/trl/async_grpo_trainer) have a table of these cases).
+
+## Long runs and remote environments
+
+A remote environment, like a Space, can close WebSocket connections during a run of several hours, and OpenEnv raises `SessionLostError` instead of silently reconnecting to an empty session. Open a new client in each `reset()`, as in OpenEnv's [Sudoku GRPO tutorial](https://github.com/openenv/OpenEnv/blob/main/docs/source/tutorials/sudoku-grpo.md), or run the environment inside the training job, as the course does.
+
+## Weight sync and LoRA
+
+After every step the trainer sends the new weights to vLLM over NCCL, which for larger models can take a noticeable share of each step. Two ways to make it cheaper:
+
+- **Train a LoRA adapter.** With `peft_config` and vLLM started with `--enable-lora`, the trainer sends only the adapter, about 1% of the bytes. vLLM generates more slowly with an adapter (the [`AsyncGRPOTrainer` docs](https://huggingface.co/docs/trl/async_grpo_trainer) measure it), so when generation is the bottleneck, merged weights are often still better.
+- **Send only what changed.** [Delta Weight Sync](https://huggingface.co/blog/delta-weight-sync) sends the difference between versions through a Hub bucket, so the trainer and vLLM can run on separate machines ([Async GRPO with LoRA across HF Jobs](https://huggingface.co/blog/asyncgrpo-lora-hfjobs)).
+
+## The default loss and stale tokens
+
+The loss of `AsyncGRPOTrainer` isn't Unit 4's [clipped one](../unit4/advanced#clipping-the-ratio). By default (`score_centering=True`) it weights each token by the [importance ratio](./async-rl#the-price-stale-attempts) and subtracts a **score centering** term. Raising the probability of the sampled tokens drifts the model toward what vLLM tended to pick, even with advantages centered in each group, and this term subtracts that expected drift. Unit 4's clipping only applies with `score_centering=False`, and the 0.5 to 5 window on the ratio applies either way.
+
+The ratio also handles **episodes that span a weight update**. vLLM pauses the requests in flight while new weights load, then continues them, so the end of an episode, or even of a turn, can come from newer weights than its start. Every token keeps the log-probability vLLM gave it, so the ratio still works. For `max_staleness`, an attempt counts from the version its group started on.
+
+## Timeouts in reward functions
+
+Reward functions and environment methods run in threads of the rollout worker, where a timeout built on `signal.alarm`, common in math checkers and code runners, doesn't work. A reward that never returns can stall the run, so give slow rewards their own process or a timeout that doesn't rely on signals.
+
+## What the capture keeps as context
+
+Besides the **auxiliary** and **discarded** calls of [training through a harness](./training-through-a-harness#from-calls-to-training-sequences), which OpenEnv recognizes by their shape (an auxiliary call doesn't pass the agent's tools), some sampled tokens are kept only as context. A turn whose log-probabilities are missing or don't line up with its tokens stays in the sequence with loss mask 0, because the trainer needs the sampling log-probability of every token it trains on.
+
+## Configuring safeagents
+
+[safeagents](./sandboxes#check-every-tool-call) checks each tool call in three steps. First, it blocks a call to a tool the request never declared, or to a host that appears nowhere in the conversation. Then the detectors from [atif-scan](https://github.com/huggingface/atif-scan) look for known patterns, such as reading `/proc/1/environ` (the kind of read Unit 4's first reward left open, see [Reward hacking](../unit4/reward-hacking)), bypassing the proxy with `curl --noproxy` or reading a Kubernetes token. Last, an optional judge model decides on the calls marked as suspicious.
+
+With the default settings and no judge, only findings rated `high` are blocked, and `medium` ones, `/proc/1/environ` among them, only show up in the log. Start with `--log-only` to see what it would block, then lower `--block-severity` to `medium` or add a judge.
+
+You can add your own checks as a plugin shared on the Hub, for example a rule that blocks reading a task's `task.toml`, which can hold its answer. [Harness adapters at scale](https://huggingface.co/blog/harness-hub/harness-adapters-at-scale) used [one](https://huggingface.co/harness-hub/qwen-safeagents-plugin) during RL training.
+
+## Packing episodes as a tree
+
+The attempts of a group share their prompt, and a multi-turn episode repeats the conversation at every turn. `AsyncGRPOTrainer` packs them as a prefix tree, so shared tokens, like a harness's long system prompt, go through the model once, and the token budget of each row counts unique tokens.
+
+## Changing the rollout loop
+
+To change how attempts are generated or scored, subclass `AsyncRolloutLoop`, override one of its methods and set it as `loop_cls` on a subclass of the trainer. For example, `filter_prompt` can skip problems the model always solves ([customizing the rollout loop](https://huggingface.co/docs/trl/async_grpo_trainer#customizing-the-rollout-loop)).

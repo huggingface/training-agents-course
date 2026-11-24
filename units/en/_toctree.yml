@@ -117,3 +117,26 @@
     title: "Advanced: going further"
   - local: unit5/conclusion
     title: "Conclusion"
+
+- title: "6. Harnesses and scale"
+  sections:
+  - local: unit6/introduction
+    title: "Introduction"
+  - local: unit6/async-rl
+    title: "Async RL"
+  - local: unit6/sandboxes
+    title: "One sandbox per rollout"
+  - local: unit6/training-through-a-harness
+    title: "Training through a harness"
+  - local: unit6/multi-harness
+    title: "Multi-harness training"
+  - local: unit6/hands-on
+    title: "Hands-on: train asynchronously"
+  - local: unit6/evaluate
+    title: "Evaluate against the baseline"
+  - local: unit6/quiz
+    title: "Quiz"
+  - local: unit6/advanced
+    title: "Advanced: going further"
+  - local: unit6/conclusion
+    title: "Conclusion"

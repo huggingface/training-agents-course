@@ -1,0 +1,123 @@
+# Training through a harness
+
+## Two loops that have to agree
+
+In Unit 5, TRL's loop ran the agent during training and our evaluation script ran it during evaluation, and the scripts check that both give the model the same tools, prompt and turn limit ([What a mismatch costs](../unit5/from-rewards-to-environments#what-a-mismatch-costs)). A real coding agent like [OpenCode](https://opencode.ai), Claude Code or Codex has its own loop, a long system prompt, a dozen tools, retries and context management, and a copy of it inside the trainer would drift as soon as the product changed.
+
+In Unit 5 the trainer ran the loop, a **white box** setup where every message, token ID and log-probability is already in its hands. A product like OpenCode is a **black box** that runs its own loop, and the trainer only sees the requests it sends to the model. The figure below steps through one run both ways.
+
+<figure class="image text-center">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit6-who-drives-the-loop.html" title="Who drives the loop" width="100%" style="border: 0; height: max(min(810px, calc(829px - (100vw - 320px) * 0.84), calc((392px - 100vw) * 4000)), min(706px, calc(728px - (100vw - 392px) * 0.46), calc((100vw - 391px) * 4000), calc((584px - 100vw) * 4000)), min(604px, calc(649px - (100vw - 584px) * 0.16), calc((100vw - 583px) * 4000), calc((1024px - 100vw) * 4000)), min(604px, calc((100vw - 1023px) * 4000), calc((1134px - 100vw) * 4000)), min(578px, calc((100vw - 1133px) * 4000), calc((1280px - 100vw) * 4000)), min(604px, calc((100vw - 1279px) * 4000), calc((1404px - 100vw) * 4000)), min(578px, calc((100vw - 1403px) * 4000)));" loading="lazy"></iframe>
+  <figcaption>One run of an agent, adapted from the example in <a href="https://huggingface.co/spaces/FineEnvs/multi-harness-rl">The ultimate guide to multi-harness RL</a>. In the white box the course's loop holds all 10 events. In the black box OpenCode adds one more (it compacts its history), and only the prompt and the three model turns, 4 of its 11 events, reach the trainer through the capture proxy. Hatched rows never reach it.</figcaption>
+</figure>
+
+Training through the harness means each rollout is a full run of the real agent in its own sandbox, and the trainer learns from the model calls it made.
+
+## The capture proxy
+
+Coding agents let you set the URL of their model API, usually OpenAI-compatible. Each agent gets the URL of a **capture proxy**, which forwards every call to the trainer's vLLM server and uses the API key to tell rollouts apart. For every call it keeps the prompt's token IDs exactly as vLLM tokenized them, the sampled token IDs with their log-probabilities, and a **loss mask**, 1 on the sampled tokens the trainer keeps and 0 on the rest, as in [Unit 2](../unit2/completion-only-loss). The agent gets its reply as ordinary text and runs unchanged.
+
+<figure class="image text-center">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit6-capture-proxy.html" title="The capture proxy" width="100%" style="border: 0; height: max(370px, min(548px, calc(581px - (100vw - 320px) * 1.5), calc((392px - 100vw) * 4000)), min(443px, calc(459px - (100vw - 392px) * 0.14), calc((100vw - 391px) * 4000), calc((1024px - 100vw) * 4000)));" loading="lazy"></iframe>
+  <figcaption>One run of OpenCode through the capture proxy. Each call extends the same sequence of tokens, the model's tokens are trained and the rest is context. The toggle shows what goes wrong when the saved messages are turned into tokens a second time.</figcaption>
+</figure>
+
+## From calls to training sequences
+
+Each call's prompt usually extends the previous call with its reply and the new tool results, so TRL chains such calls into one **training sequence** with its loss mask, as Unit 5's loop did with each episode. When a harness summarizes old turns, drops earlier reasoning or starts a sub-agent, TRL starts a new sequence, and the model's work is still trained once. Calls that aren't the agent's work, like OpenCode's call to title the session (**auxiliary**) or a retry the harness abandoned (**discarded**), are not trained ([other cases kept as context](./advanced#what-the-capture-keeps-as-context)).
+
+Every sequence of a run gets the run's reward and the same advantage. Each extra sequence repeats the conversation so far as context, and runs with more trained tokens weigh more in the update. As TRL's harness example puts it, "Token retention does not guarantee equal rollout weighting or a suitable memory budget for every harness." In [The ultimate guide to multi-harness RL](https://huggingface.co/spaces/FineEnvs/multi-harness-rl), Claude Code rewrote its own history so often that each of its rollouts became about 8 training rows, against about 1 for the other harnesses. In the guide's single-seed multi-harness run with Qwen3.5-2B it got a quarter of the rollouts and produced 77% of the training rows and 35% of the trained tokens ([LFM2.5-2.6B runs](./multi-harness#what-it-changed-for-a-small-model)).
+
+<figure class="image text-center">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit6-capture-graph.html" title="From captured calls to trained tokens" width="100%" style="border: 0; height: max(585px, min(701px, calc((488px - 100vw) * 4000)), min(650px, calc((100vw - 487px) * 4000), calc((632px - 100vw) * 4000)), min(585px, calc((100vw - 631px) * 4000), calc((1024px - 100vw) * 4000)));" loading="lazy"></iframe>
+  <figcaption>An example run of a coding agent like OpenCode, as the capture proxy records it. Click a call to see why it is trained or left out, and turn on the loss mask to count the tokens. The main calls use the token counts of a real rollout from the multi-harness RL guide, and the title call and the part after the compaction are illustrative.</figcaption>
+</figure>
+
+## Where the group comes from
+
+As in [Unit 4](../unit4/grpo), the trainer starts `num_generations` runs of the same task, each a whole agent run in its own sandbox, and compares their rewards.
+
+### The reward of a harness run
+
+A run that couldn't be scored, because the sandbox died or the test never ran, gets `None`. TRL leaves it out of the group's mean and spread with an advantage of 0, since a 0 reward would punish it even if the answer was right. A run that times out keeps the score of whatever it left in the sandbox, and its captured turns are trained.
+
+Be careful with anything you add to correctness. The multi-harness article reports an earlier run whose reward gave +0.2 for submitting any answer, and the model learned to submit right away, and its accuracy on held-out tasks fell from 0.740 to 0.178 while the training reward still looked fine. The article's LFM runs instead gave correct answers up to 0.1 extra for using fewer tool calls, and a wrong answer still got 0, which also separates groups where every attempt passed ([Unit 4](../unit4/grpo#when-a-group-teaches-nothing)).
+
+## Never tokenize twice
+
+Saving only the messages and tokenizing them again later is the token-in, token-out issue from [Unit 5's advanced page](../unit5/advanced#tokens-in-tokens-out). OpenEnv's maintainers measured it on Qwen3.5-4B. Rendering the captured messages again matched vLLM's tokens on 0 of 28 turns, off by two tokens at the boundary where the model starts writing ([OpenEnv source](https://github.com/openenv/OpenEnv/blob/main/src/openenv/core/harness/rollout.py)). The log-probabilities and the loss mask then sat on the wrong positions, and a run trained on them collapsed at its first weight update, with the model writing `<|im_start|>bash` where a `bash` tool call (`<function=bash>`) should start. The fix is to keep the token IDs the inference engine used.
+
+## In TRL and OpenEnv
+
+- **[Harbor](https://harborframework.com/)** describes each task as a directory with an instruction for the agent, a `task.toml` with its settings, the container environment it runs in, and a test that scores the result.
+- **[OpenEnv](https://github.com/openenv/OpenEnv)** starts the sandbox, runs the agent in it behind the capture proxy, and returns the captured calls as a training trace with the loss mask.
+- **TRL's `HarnessAsyncGRPOTrainer`**, still in `trl.experimental`, is the `AsyncGRPOTrainer` from the [async RL page](./async-rl) with each rollout an OpenEnv session that runs the agent to the end, and it pushes the new weights to the same vLLM server the agent calls.
+
+TRL's [`async_grpo_harbor`](https://github.com/huggingface/trl/tree/main/examples/async_grpo_harbor) example puts them together, with a launcher that starts the OpenEnv server, vLLM and the trainer on one HF Job, and [the multi-harness RL guide](https://huggingface.co/spaces/FineEnvs/multi-harness-rl) walks through it.
+
+## Try it: open a captured trace
+
+[`scripts/unit6/inspect_trace.py`](https://github.com/huggingface/training-agents-course/blob/main/scripts/unit6/inspect_trace.py) loads one OpenCode trace from the dataset below, renders it with the training chat template, and prints how many tokens are trained on. It runs on your laptop with no GPU and no token (the first run downloads TRL and PyTorch, which takes a few minutes):
+
+```bash
+uv run scripts/unit6/inspect_trace.py --row 0
+```
+
+```text
+11 messages: ['system', 'user', 'assistant', 'tool', 'assistant', 'tool', 'assistant', 'tool', 'assistant', 'tool', 'assistant'] ...
+10 tools: ['bash', 'edit', 'glob', 'grep', 'read', 'skill', 'task', 'todowrite', 'webfetch', 'write']
+9035 tokens, 546 trained (6.0%)
+first trained text: "<tool_call>\n<function=bash>\n<parameter=command>\nls -la /home/user/input/..."
+```
+
+OpenCode's system prompt and ten tool descriptions take most of the 9,035 tokens, the tool outputs most of the rest, and the model's own tool calls and answer are only 546.
+
+## Optional: SFT on a black-box agent's traces
+
+The same capture gives you SFT data in the agent's exact format, with its real system prompt and tools. TRL's [`sft_agent_traces`](https://github.com/huggingface/trl/tree/main/examples/sft_agent_traces) example runs [OpenCode](https://opencode.ai) on SmolDataEnvs, the data-analysis tasks of Unit 5, with Qwen3.5-397B-A17B as the teacher on Inference Providers and each task in a Hugging Face Sandbox, and keeps the runs graded correct. In OpenCode, Qwen3.5-2B solves 7.6% of the 144 held-out tasks, too few for RL to learn from. About 500 teacher traces take it to 33.3%, with the teacher at 71.5%, and about 2,200 add 3 to 4 points, within the noise of 144 tasks.
+
+A trace is about 10k tokens and only 4 to 8% of it is trained on, against 34% in [Unit 2's traces](../unit2/completion-only-loss). The example drops the 5% of traces past 16k tokens, since cutting them would remove the final answer, and every training task whose Kaggle dataset appears in the eval split, because without that filter most of the apparent gain came from tasks whose files the student had already seen.
+
+### Train on the traces
+
+The example publishes its traces, so you can start at fine-tuning. [`scripts/unit6/sft_harness_traces.py`](https://github.com/huggingface/training-agents-course/blob/main/scripts/unit6/sft_harness_traces.py), a copy of its training script with the course's pinned versions, trains Qwen3.5-2B on the published `500` set (497 traces):
+
+```bash
+hf jobs uv run \
+  --flavor h200 \
+  --timeout 1h \
+  -s HF_TOKEN \
+  scripts/unit6/sft_harness_traces.py \
+  --push-to <you>/qwen3.5-2b-opencode-sft
+```
+
+Before training, the script checks that no trace comes from a Kaggle dataset of the eval split. In our run, 473 of the 497 traces fit in 16,384 tokens, and training took 16 minutes on an H200 (`h200`, $5 per hour), so the job costs about $1.70 with setup. The traces are in this [dataset](https://huggingface.co/datasets/training-agents-course/smoldataenvs-opencode-traces).
+
+### Evaluate it in the course's harness
+
+The model learned OpenCode's long system prompt and its ten tools (`bash`, `read`, `write`, `grep` and the rest). Unit 5's evaluation runs it in the course's own harness, with a short prompt and two tools, `run_python` and `submit_answer`, a harness the model never trained in. Evaluate it next to the base model in one job, as in [Unit 5](../unit5/evaluate):
+
+```bash
+hf jobs uv run \
+  --flavor a100-large \
+  --timeout 2h \
+  -v hf://<you>/qwen3.5-2b-opencode-sft:/models/sft:ro \
+  scripts/unit5/evaluate_data.py \
+  --models base=Qwen/Qwen3.5-2B sft=/models/sft \
+  --num-samples 8
+```
+
+The model is mounted as a volume, so the job needs no token. It takes about 30 minutes on an A100, around $1.25.
+
+| Model | Score in the course's harness | Recovered after a tool error |
+|---|---|---|
+| Qwen3.5-2B, no training | 0.205 | 14.6% |
+| SFT on OpenCode traces | 0.006 | 0.6% |
+
+These numbers come from the evaluation job of Units 5 and 6 ([evaluate page](./evaluate)), 61 tasks with 8 attempts each. Almost nothing transferred. The SFT model answered correctly in 3 of its 488 runs, 19.9 points below the base model, with a paired interval of [-27.3, -13.1] points, and 95% of its runs used all ten turns without an answer. It keeps calling OpenCode's `bash` tool, and invented ones like `read_csv`, which the course's harness doesn't have, so every call comes back as an unknown tool. The traces taught the model OpenCode's tools and format, which don't carry over to a harness with other tools, the overfitting the [next page](./multi-harness) is about.
+
+> [!WARNING]
+> Before you run any Harbor task, read the `[environment.env]` section of its `task.toml`. Those variables are copied into the sandbox, where the agent can read them. A line like `HF_TOKEN = "${HF_TOKEN}"` there hands your job's token to the agent. Versions of the SmolDataEnvs Harbor tasks before v1.1 had it, and v1.1 removed it. Before you run a task set, check its `task.toml` files and remove any such line ([Keep secrets out](./sandboxes#keep-secrets-out)).
+
+> [!WARNING]
+> Evaluating in OpenCode itself, as the example's README does, takes a full agent run in a sandbox for each of the 144 held-out tasks (its command uses an A10G with a 3-hour timeout). Check the cost of the hardware and the sandboxes before you launch the harness examples.

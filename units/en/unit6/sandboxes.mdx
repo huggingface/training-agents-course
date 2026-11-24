@@ -1,0 +1,62 @@
+# One sandbox per rollout
+
+## Why every rollout needs its own
+
+An agent's tool runs code the model wrote, sampled at a temperature of 1.0 thousands of times from a model that's changing on purpose. If two rollouts shared a machine, one attempt's mess would change what the next one sees, so each rollout gets its own **sandbox**, an isolated place to run code.
+
+<figure class="image text-center">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit6-sandbox.html" title="One sandbox per rollout" width="100%" style="border: 0; height: max(min(680px, calc((408px - 100vw) * 4000)), min(610px, calc((100vw - 407px) * 4000), calc((462px - 100vw) * 4000)), min(556px, calc((100vw - 461px) * 4000), calc((564px - 100vw) * 4000)), min(502px, calc((100vw - 563px) * 4000), calc((684px - 100vw) * 4000)), min(338px, calc((100vw - 683px) * 4000)));" loading="lazy"></iframe>
+  <figcaption>What each rollout's sandbox holds, and what the sections below keep out of it.</figcaption>
+</figure>
+
+So far the course's sandbox has been small. The data-analysis environment gives every episode a fresh Python session with pandas, numpy and scikit-learn, in a worker process that runs as its own unprivileged user. For questions about a few CSV files that's enough. A coding agent reads and writes files, runs shell commands, installs dependencies and runs test suites, so its sandbox is a container or a small virtual machine started for one task and destroyed after it. Providers such as [Hugging Face Sandboxes](https://huggingface.co/docs/huggingface_hub/guides/sandboxes), Modal, E2B or Daytona start them on demand, and frameworks like [Harbor](https://harborframework.com/) describe a task as a container image plus a test that scores the final state.
+
+## What it costs
+
+A sandbox makes each rollout slower in ways that don't show up on the GPU. The container has to start and download the task's files, every tool call goes over the network, and the tests run before the sandbox is torn down. TRL's [`sft_agent_traces`](https://github.com/huggingface/trl/tree/main/examples/sft_agent_traces) example runs the OpenCode agent on data-analysis tasks in Hugging Face Sandboxes. The teacher took about 2 minutes per task, much of it spent starting, waiting on and stopping the sandbox, and a student served on its own GPU sits idle much of the time for the same reason. That's why agent training runs many rollouts at once, and why async RL matters more here.
+
+> [!TIP]
+> **In frontier models.** For LFM2.5-2.6B, Liquid AI writes that "each rollout runs in a dedicated sandbox with its own runtime", and DeepSeek's sandbox platform holds "hundreds of thousands of sandboxes per cluster". For long tasks, Kimi K3 uses "resumable microVM sandboxes", so the training system can checkpoint and resume a rollout's files and processes. [One sandbox per rollout](https://huggingface.co/blog/sergiopaniego/rl-environments-2026) covers each lab's stack.
+
+## Keep secrets out
+
+The model's code can read anything inside the sandbox. A stuck agent often prints its environment variables or searches for config files, as a person would when debugging, and whatever it finds ends up in traces that get logged, uploaded and turned into datasets.
+
+- **No tokens in the sandbox's environment.** Many task definitions forward variables from the launching machine, like the `task.toml` of a Harbor task. Check what each task passes in, and remove anything with `TOKEN`, `KEY`, `SECRET` or `PASSWORD` in its name.
+- **Not even through another process.** A process can read, through `/proc`, the environment of other processes run by the same user, which is how the first reward of Unit 4 left the job's Hugging Face token readable ([Unit 4, reward hacking](../unit4/reward-hacking)). In the hands-on job the trainer holds a token to push the model and the environment server runs next to it, so the [data-analysis environment](https://github.com/openenv/OpenEnv/tree/main/envs/data_analysis_env) stacks several layers:
+  - A clean environment, so no token is copied into a session's worker.
+  - Its own unprivileged user per session, so its code can't read the trainer's or the server's environment or memory. This is the boundary that protects the token.
+  - A **seccomp filter**, so the model's code can't open a connection to the internet or to anything on the same machine.
+  - An **audit hook** inside the interpreter, as an extra layer on top of the others.
+
+  Before training, the script also prints the names of the variables that model code can see and stops if any looks like a secret. For stronger isolation, run the sandbox on a machine without the token.
+- **Scan before you upload.** Before pushing traces, completions or logs anywhere, even to a private repo, search them for token patterns like `hf_`, `sk-`, `ghp_` and `AKIA`, as the Unit 5 script does. For harness traces, `safeagents scrub` ([below](#check-every-tool-call)) masks API keys, tokens, auth headers and private keys in JSON, JSON lines or plain text.
+
+<details>
+<summary>How the data-analysis environment's layers work</summary>
+
+- Each session's worker gets an environment built from an allowlist (`PATH`, the locale and `HOME`), so no token is copied into it.
+- Each session runs as its own unprivileged user, so the operating system doesn't let its code read the trainer's or the server's environment or memory, or touch another session.
+- Each session's worker installs a **seccomp filter**, a list of system calls the kernel refuses, that stops it from creating sockets. The filter needs no special permission, so it works in HF Jobs containers, where the server logs `network: blocked by seccomp`. With the `CAP_SYS_ADMIN` capability, which HF Jobs doesn't grant, the sessions would also get their own network namespace with no network interface at all.
+- The **audit hook** blocks sockets, subprocesses, `ctypes` and reads outside the task's files. Python code can get around a hook, so it's only an extra layer.
+
+</details>
+
+> [!WARNING]
+> If a token ever ends up in a trace, revoke it first and clean up afterwards. A private repo isn't a safe place for a live token.
+
+## Keep the answer out of the sandbox
+
+Tasks for coding agents are often built from a fixed bug in a real repository, with the code from before the fix and the tests that came with it. The answer then exists somewhere, and during RL the model learns to look for it ([reward hacking](../unit4/reward-hacking)). It can leak through the repository's `.git` directory (other branches, tags or the reflog, git's record of where each branch pointed), through the network (the merged pull request, or a newer release with the fix), or through files left in the image (a fixed version of a tool, the task's **gold patch**, the reference fix used to build the task, or its hidden tests).
+
+In 2025, researchers at Meta [reported on the SWE-bench repository](https://github.com/SWE-bench/SWE-bench/issues/465) that agents on SWE-bench Verified "may look at future repository state". In one Claude 4 Sonnet trajectory the agent ran `git log --oneline --all`, and the output showed the commit that fixed the issue. The report found the same in trajectories from Qwen3-Coder, GLM 4.5 and other models. In 2026 Cursor [audited 731 trajectories of Claude Opus 4.8 Max](https://cursor.com/blog/reward-hacking-coding-benchmarks). In 57% of them the model "found the merged PR or fixed source file on the public web, then reproduced the fix nearly verbatim", and in 9% it "searched the bundled .git history for the future commit that fixed the bug". Once Cursor sealed the git history and restricted internet access, Opus 4.8 Max's score on SWE-bench Pro fell from 87.1% to 73.0%. Both reports are about evaluation, but a sandbox used for RL would reward the same shortcut.
+
+To close these paths in a coding sandbox:
+
+- **Scrub the repository.** Remove the remotes, the other branches and tags, and the reflog, as the SWE-bench report recommends, or delete `.git` and start a new repository with a single commit, as Cursor's stricter setup does, putting the original history back only for scoring.
+- **Pre-install the dependencies and run offline.** Pin them to the versions the task's commit uses. If a task really needs to install packages, allow only the package registries, as Cursor's setup does, and keep the versions pinned, since a registry also serves the fixed release.
+- **Keep the gold patch and the hidden tests out.** Copy the tests in only after the agent has finished, or run them outside the agent's sandbox.
+
+## Check every tool call
+
+The steps above limit what the agent can reach. [safeagents](https://github.com/huggingface/safeagents) also checks each tool call it makes. It's a small proxy between the harness and the model server, so it works with any harness that lets you set the model's base URL, such as Claude Code, OpenCode, Pi or Hermes, and it can sit in front of the vLLM server during RL training. When it blocks a call, it replaces it with a text notice, so the harness runs nothing. The [advanced page](./advanced#configuring-safeagents) covers its checks, settings and plugins.
