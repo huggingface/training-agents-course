@@ -22,8 +22,8 @@ We evaluated Qwen3-1.7B five times, each on the 257 problems with three rollouts
 
 In the simulation below, each evaluation adds its score as a dot, and a slider starts over with 20 new ones. With a handful of problems and one rollout each, the dots spread widely. With all 257 problems and three rollouts each, they stay within about 0.03 of the true level.
 
-<figure class="image text-center">
-  <iframe src="https://training-agents-course-figures.static.hf.space/unit1-eval-noise.html" title="How much an evaluation score moves between runs" width="100%" style="border: 0; height: max(419px, min(514px, calc(573px - (100vw - 320px) * 0.84), calc((416px - 100vw) * 4000)), min(456px, calc((100vw - 415px) * 4000), calc((584px - 100vw) * 4000)), min(419px, calc((100vw - 583px) * 4000), calc((1024px - 100vw) * 4000)));" loading="lazy"></iframe>
+<figure class="image text-center" style="container-type: inline-size;">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit1-eval-noise.html" title="How much an evaluation score moves between runs" width="100%" style="border: 0; height: max(419px, min(calc(615px - 100cqw * 0.3), calc((524px - 100cqw) * 9999)));" loading="lazy"></iframe>
   <figcaption>A simulation, not real runs. Each problem gets a made-up pass rate, 0.49 on average, chosen so that 257 problems with three rollouts each vary about as much as our five real evaluations (the shaded band).</figcaption>
 </figure>
 

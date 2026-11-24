@@ -51,8 +51,8 @@ To tokenize a tool result with the template's markers, render a short conversati
 
 This only works if the template is **prefix-preserving**, meaning the second render starts with the first one, token for token. In [Agentic RL: Token-In, Token-Out Done Right](https://huggingface.co/blog/huggingface/tito), Qwen3 was the only one of 19 model families tested that failed, because of its empty `<think>` block ([Unit 1 advanced page](../unit1/advanced#template-mismatches)), and the post fixes it with a one-line template change.
 
-<figure class="image text-center">
-  <iframe src="https://training-agents-course-figures.static.hf.space/unit5-tito.html" title="Appending a tool result" width="100%" style="border: 0; height: max(min(1034px, calc(1067px - (100vw - 320px) * 1.5), calc((392px - 100vw) * 4000)), min(803px, calc(829px - (100vw - 392px) * 1.16), calc((100vw - 391px) * 4000), calc((608px - 100vw) * 4000)), min(504px, calc(540px - (100vw - 608px) * 0.32), calc((100vw - 607px) * 4000), calc((1024px - 100vw) * 4000)), min(478px, calc(494px - (100vw - 1024px) * 0.34), calc((100vw - 1023px) * 4000), calc((1280px - 100vw) * 4000)), min(483px, calc(502px - (100vw - 1280px) * 0.4), calc((100vw - 1279px) * 4000), calc((1436px - 100vw) * 4000)), min(407px, calc((100vw - 1435px) * 4000)));" loading="lazy"></iframe>
+<figure class="image text-center" style="container-type: inline-size;">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit5-tito.html" title="Appending a tool result" width="100%" style="border: 0; height: max(calc(768px - 100cqw * 0.4), min(calc(1947px - 100cqw * 3), calc((368px - 100cqw) * 9999)), min(calc(1200px - 100cqw * 1.1), calc((568px - 100cqw) * 9999)));" loading="lazy"></iframe>
   <figcaption>Real Qwen3 tokens, with thinking off, before and after appending a tool result. With Qwen3's template the empty think block disappears and the earlier tokens change. With the one-line fix they stay the same and the new tokens are the delta.</figcaption>
 </figure>
 
