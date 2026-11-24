@@ -1,0 +1,129 @@
+# Hands-on: train in an environment
+
+In this exercise you train Qwen3.5-2B with GRPO in the data-analysis environment, using [`scripts/unit5/train_grpo_data.py`](https://github.com/huggingface/training-agents-course/blob/main/scripts/unit5/train_grpo_data.py). Everything runs in one HF Job. The server runs as root so that each session runs as its own user ([OpenEnv](./openenv#what-runs-the-code)).
+
+<figure class="image text-center">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit5-train-job.html" title="What the training job does" width="100%" style="border: 0; height: max(min(1061px, calc((330px - 100vw) * 4000)), min(1023px, calc((100vw - 329px) * 4000), calc((344px - 100vw) * 4000)), min(969px, calc((100vw - 343px) * 4000), calc((400px - 100vw) * 4000)), min(900px, calc((100vw - 399px) * 4000), calc((450px - 100vw) * 4000)), min(846px, calc((100vw - 449px) * 4000), calc((684px - 100vw) * 4000)), min(701px, calc((100vw - 683px) * 4000)));" loading="lazy"></iframe>
+  <figcaption>The job in order. The probe tries escapes such as reading the trainer's environment, opening a socket or writing outside its folder. eval_reward is easier to read than the training reward, which moves a lot from step to step.</figcaption>
+</figure>
+
+## Run it
+
+From the root of the course repository, replacing `<you>` with your Hub username:
+
+```bash
+hf jobs uv run \
+  --flavor a100-large \
+  --timeout 6h \
+  -s HF_TOKEN \
+  scripts/unit5/train_grpo_data.py \
+  --push-to <you>/qwen3.5-2b-grpo-data-env \
+  --trackio-space-id <you>/training-agents-course-trackio
+```
+
+`--push-to` is the private repo the trained model goes to. The token is only there for that push and stays in the training process, where the model's code can't read it. As in [Unit 2](../unit2/hands-on), `--trackio-space-id` sends the training curves to a private Trackio Space in your account, where this run shows up as `unit5-grpo-env`.
+
+Training took about 1.5 to 2 hours in our runs, and the whole job up to about 2 hours 15 minutes on an A100 (`a100-large`, $2.50 per hour), so about $4 to $6. You only pay for the time the job runs, and that time changes from run to run, since each step waits for the slowest of its 32 episodes ([What's slow](./evaluate#whats-slow)). If training reaches 5 hours, below the timeout, the script stops it, says so in the log and still saves and pushes the model, with fewer steps than the course's run.
+
+To get your terminal back, add `--detach` after `run` and follow the logs with `hf jobs logs -f <job_id>`, as in [Unit 1](../unit1/hands-on).
+
+You can also hand this page to your code agent, which can read its `.md` version and run the same command ([Working through the course with your agent](../unit0/onboarding#working-through-the-course-with-your-agent)).
+
+### The first-turn control
+
+To see what the episodes add, train a second model the Unit 4 way. `--first-turn` keeps the tasks, their order, the number of steps and the samples per task, and changes only the rollout. The model writes one turn. If that turn calls `submit_answer`, the environment grades that answer. Otherwise the reward starts the task in a fresh session, runs the code of the turn and has the environment grade what it prints. A reply without a tool call is graded as a text answer, the way the evaluation reads one.
+
+```bash
+hf jobs uv run \
+  --flavor a100-large \
+  --timeout 2h \
+  -s HF_TOKEN \
+  scripts/unit5/train_grpo_data.py \
+  --first-turn \
+  --push-to <you>/qwen3.5-2b-grpo-data-first-turn \
+  --trackio-space-id <you>/training-agents-course-trackio
+```
+
+The job takes about 25 minutes, 12 to 15 of them training, around $1, and shows up in Trackio as `unit5-grpo-first-turn`. The control is optional.
+
+## What to watch
+
+Every 20 steps the job logs an `eval_reward`, the mean reward on the 32 held-out tasks. In our run it went from 0.203 before training to 0.344 at step 20 and 0.422 at step 40. Your values will differ. With 32 tasks and 2 episodes each, a difference of a few hundredths is noise, and even 0.1 is less than it looks. These tasks come from the eval split the evaluation page uses. If you start tuning settings by watching `eval_reward`, score a slice of the training tasks instead, or your final evaluation stops being held out.
+
+The script also logs how the episodes of each step ended: `episode/ended_submit` (the model called `submit_answer`), `episode/ended_text` (it replied without a tool call) and `episode/ended_out_of_turns` (it used all ten turns without answering). A run that explores the data and never answers gets 0, however good its analysis was, so these shares explain a good part of the reward.
+
+<figure class="image text-center">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit5-eval-reward.html" title="Reward during GRPO in the environment" width="100%" style="border: 0; height: max(min(564px, calc((392px - 100vw) * 4000)), min(523px, calc((100vw - 391px) * 4000), calc((500px - 100vw) * 4000)), min(483px, calc((100vw - 499px) * 4000), calc((573px - 100vw) * 4000)), min(513px, calc((100vw - 572px) * 4000), calc((764px - 100vw) * 4000)), min(493px, calc((100vw - 763px) * 4000)));" loading="lazy"></iframe>
+  <figcaption>Our run of GRPO over episodes. The training reward of each step jumps between about 0.03 and 0.94, because each step sees 4 new tasks, and its 7-step average rises over the last ten steps. The second view shows how the episodes ended. The share that ends with submit_answer grows from 0.43 in the first ten steps to 0.66 in the last ten, and the share that runs out of turns falls from about half to about a third.</figcaption>
+</figure>
+
+> [!WARNING]
+> The script sends only the curves to Trackio, not the training rollouts. Rollouts hold model-written code and tool output, and the script can scan what it pushes for tokens but not what Trackio receives. A Space passed with `--trackio-space-id` that doesn't exist yet is created private (the script sets `hub_private_repo=True`, which Trackio uses). An existing Space keeps its visibility, so don't point it at a public one.
+
+The run worked if the moving average of the training reward and `episode/ended_submit` go up over the run, and the model scores above the base model on the [evaluation page](./evaluate), in the same job. The training reward alone doesn't tell you much. Each step sees 4 different tasks, and about half of the groups in a step have the same reward in all 8 episodes, so they teach nothing (`frac_reward_zero_std` in the logs).
+
+## Inside the script
+
+Compared with Unit 4, the reward function is gone. The trainer gets the environment class from [Connecting an environment to GRPOTrainer](./environment-factory) instead, and runs the episodes itself:
+
+```python
+from trl import GRPOConfig, GRPOTrainer
+
+trainer = GRPOTrainer(
+    model="Qwen/Qwen3.5-2B",
+    reward_funcs=[record_final_reply],  # weight 0, hands the final reply to the environment
+    train_dataset=dataset,              # prompts plus each task's id
+    eval_dataset=eval_dataset,          # 32 held-out tasks for eval_reward
+    environment_factory=DataEnv,        # one instance per episode, its methods are the tools
+    args=GRPOConfig(
+        max_steps=40,
+        num_generations=8,
+        per_device_train_batch_size=2,
+        gradient_accumulation_steps=16,
+        max_completion_length=8192,     # the whole episode after the prompt
+        max_tool_calling_iterations=9,  # plus one last model turn: ten turns, as in the evaluation harness
+        reward_weights=[0.0],           # the reward is DataEnv.get_reward
+        chat_template_kwargs={"enable_thinking": False},
+        learning_rate=1e-6,
+        lr_scheduler_type="constant",
+        beta=0.0,
+        use_vllm=True,
+        vllm_mode="colocate",
+        shuffle_dataset=False,          # every run sees the same tasks in the same order
+        eval_strategy="steps",
+        eval_steps=20,
+        eval_on_start=True,
+    ),
+)
+trainer.train()
+```
+
+## Where the tasks come from
+
+The training tasks come from SmolDataEnvs' `train` split. The script keeps the tasks whose files are all CSV, TSV or JSON under 10 MiB, as the evaluation does, and removes every task whose Kaggle dataset also appears in the eval split, so the model never trains on a file it's evaluated on. It keeps at most 6 tasks per Kaggle dataset, so a few big datasets don't fill the run, and shuffles them once with a fixed seed. Every run reads them in the same order and uses the first 160.
+
+The script prints a hash of that list, and the log says so if the source data changed.
+
+## Training settings
+
+The two columns are the script's defaults for each rollout:
+
+| Setting | Episodes | First turn | Why |
+|---|---|---|---|
+| `max_steps` | 40 | 40 | 4 tasks per step, so 160 tasks, each seen once |
+| `num_generations` | 8 | 8 | samples per task, the size of each group |
+| `per_device_train_batch_size` | 2 | 8 | episodes are long, so fewer fit in memory at once |
+| `gradient_accumulation_steps` | 16 | 4 | 32 samples per step either way |
+| `max_completion_length` | 8,192 tokens | 1,024 tokens | the whole episode after the prompt, or one turn |
+| `max_tool_calling_iterations` | 9 | not used | nine rounds of tool calls plus a last model turn, ten turns as in the evaluation |
+| `learning_rate` | 1e-6, constant | 1e-6, constant | as in Unit 4. A constant schedule keeps the rate from fading on a short run |
+| `beta` | 0.0 | 0.0 | no KL penalty and no reference model, as in [Unit 4](../unit4/grpo) |
+| `use_vllm` | `True` | `True` | as in Unit 4, inside the training process (`vllm_mode="colocate"`) |
+
+Both runs generate 1,280 samples on the same 160 tasks, episodes of up to ten turns or single turns.
+
+## Try a change
+
+vLLM's sampling isn't exactly reproducible, and two runs with the same settings can end up far apart ([Runs vary too](./evaluate#runs-vary-too)). To see that spread, train the same rollout twice with different `--seed` values and evaluate both in one job.
+
+Pass `--model` to start from another model, for example one fine-tuned on traces from a stronger model, as in [Unit 2](../unit2/hands-on). `--max-steps` sets how many tasks the run sees, 4 per step.

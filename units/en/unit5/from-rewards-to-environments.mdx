@@ -1,0 +1,62 @@
+# From reward functions to environments
+
+A reward function, like the one in Unit 4, checks the text once the model has finished writing. For an agent, that check leaves out the tool results the model reads and reacts to between its first call and its final answer.
+
+An **environment** is what the agent acts on during a rollout, and one rollout from the start of the task to the final reward is an **episode**. An environment has three things a reward function doesn't:
+
+- **State.** The data-analysis environment keeps a Python session alive for the whole episode. A table loaded into `df` in turn 1 is still there in turn 4.
+- **Tools.** The actions the model can take, here `run_python` and `submit_answer`. Each call changes the state and returns an **observation**, such as the output of the code or its error.
+- **Its own reward.** When the model submits its answer, the environment grades it against the gold answer, which never leaves the environment, and returns 1 or 0.
+
+<figure class="image text-center">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit5-episode.html" title="One episode in the environment" width="100%" style="border: 0; height: max(min(calc(1488px - (100vw - 320px) * 1.073), calc((362px - 100vw) * 4000)), min(calc(1430px - (100vw - 362px) * 1.0), calc((100vw - 361px) * 4000), calc((398px - 100vw) * 4000)), min(1328px, calc((100vw - 397px) * 4000), calc((434px - 100vw) * 4000)), min(1310px, calc((100vw - 433px) * 4000), calc((446px - 100vw) * 4000)), min(calc(1279px + (100vw - 446px) * 0.273), calc((100vw - 445px) * 4000), calc((458px - 100vw) * 4000)), min(calc(1254px + (100vw - 458px) * 0.113), calc((100vw - 457px) * 4000), calc((530px - 100vw) * 4000)), min(calc(1252px - (100vw - 530px) * 0.253), calc((100vw - 529px) * 4000), calc((614px - 100vw) * 4000)), min(calc(1212px - (100vw - 614px) * 0.206), calc((100vw - 613px) * 4000), calc((722px - 100vw) * 4000)), min(calc(766px + (100vw - 722px) * 0.086), calc((100vw - 721px) * 4000), calc((1024px - 100vw) * 4000)), min(1172px, calc((100vw - 1023px) * 4000), calc((1040px - 100vw) * 4000)), min(calc(764px + (100vw - 1040px) * 0.109), calc((100vw - 1039px) * 4000), calc((1280px - 100vw) * 4000)), min(calc(1202px - (100vw - 1280px) * 0.759), calc((100vw - 1279px) * 4000), calc((1310px - 100vw) * 4000)), min(calc(762px + (100vw - 1310px) * 0.137), calc((100vw - 1309px) * 4000)));" loading="lazy"></iframe>
+  <figcaption>One episode on a SmolDataEnvs task (the question and the file are real, the turns are illustrative). The model guesses a column name, gets an error, lists the columns, computes the answer in the same session and submits it. The environment grades the answer with the gold answer it kept and returns the reward. The last stop shows where that reward goes in training.</figcaption>
+</figure>
+
+## Why several turns matter on this task
+
+In the figure, the question talks about "ride purpose" and "miles", so the model writes `df.groupby('PURPOSE')['MILES']`. The real columns are called `PURPOSE*` and `MILES*`, and nothing in the question says so. Answering in one turn means guessing the file's layout, and on real files that guess is often wrong, with columns named differently than in the question, numbers stored as text, a totals row at the bottom or missing values.
+
+With several turns, the model can print the columns or the first rows, read the error when a guess fails, and fix the code with the table already loaded. In the Unit 4 setup, the reward runs the first turn's code once and grades whatever it prints. The hands-on script keeps that setup as a control, `--first-turn`, on the same tasks, in the same order and with the same budget, so the [evaluation page](./evaluate) compares only how the rollout is run.
+
+The reward judges how the whole episode ended. An episode that fails on the first call, reads the error and fixes the code gets the same reward as one that was right from the start, so looking at the data and recovering from mistakes can be rewarded.
+
+Tasks with no gold answer or tests need other checks, such as a rubric of several criteria or an LLM judge ([advanced page](./advanced#rewards-inside-the-environment-rubrics)). Each term you add to a reward is something the model can learn to collect instead of solving the task. In a Unit 6 run, a bonus of +0.2 for submitting any answer taught the model to submit right away, and its accuracy on held-out tasks fell from 0.740 to 0.178 ([The reward of a harness run](../unit6/training-through-a-harness#the-reward-of-a-harness-run)).
+
+> [!TIP]
+> **In frontier models.** Labs train agents in many environments like this one, mostly coding tasks. GLM-5 reports "over 10k verifiable environments across thousands of repositories", Kimi K3 adds web search tasks and mock versions of apps such as Gmail, Notion and Slack. Cursor runs "hundreds of thousands of concurrent sandboxed coding environments" to train Composer. [One sandbox per rollout](https://huggingface.co/blog/sergiopaniego/rl-environments-2026) compares what each lab reports.
+
+## How one reward trains every turn
+
+TRL turns the one reward of a multi-turn episode into a training signal in three steps:
+
+1. **The episode is one attempt.** For GRPO, everything after the prompt, model turns and tool results, is a single completion. Each task gets a group of 8 episodes, as each problem got a group of attempts in Unit 4.
+2. **The reward becomes an advantage.** As in [Unit 4's GRPO page](../unit4/grpo), TRL subtracts the group's average reward and divides by the group's standard deviation.
+3. **Every token the model wrote gets that advantage.** The update makes the model's tokens in every turn more likely if the advantage is positive and less likely if it's negative. A mask marks each token as written by the model or added by a tool, and the tool results are left out of the loss, like the turns the model didn't write in [Unit 2's SFT](../unit2/completion-only-loss).
+
+GRPO can't tell which turn helped. In the figure, the call with the wrong column name is pushed up as much as the call that found the answer, and over many episodes the turns common in good episodes gain. The reward also pays off only relative to the group. A correct episode gets a positive advantage if other episodes of the same task failed, and none if all 8 succeed. Groups where all 8 fail, common on this task, give no signal either. The base model fails all 8 runs on 32 of the 61 eval tasks. The last stop of the figure shows both a mixed group and one where every advantage is 0.
+
+## The training loop is a harness
+
+Something has to call the model, parse its tool calls, send them to the environment, add the results and stop. That's a harness. Here TRL's loop is the harness during training, and `run_episode` in the evaluation script is the harness during evaluation. The two have to agree on everything the model sees and on how an episode ends:
+
+- the prompt and the tool descriptions,
+- the turn limit, ten model turns,
+- how much of each tool result the model sees, the first 2,000 characters,
+- the reminder added to the last tool result before the final turn, which tells the model to answer now,
+- the chat template settings, with thinking off,
+- how the answer is read, `submit_answer` if the model called it, otherwise its final reply without a tool call,
+- enough tokens for the whole episode.
+
+Otherwise the model trains on one kind of episode and is evaluated on another.
+
+## What a mismatch costs
+
+Two of those settings are easy to get wrong in TRL.
+
+`max_completion_length` reads like a per-turn limit, as in the evaluation script, where each turn can use up to 2,048 tokens. In TRL it limits **the whole episode after the prompt**, every model turn plus every tool result. Data previews and tracebacks are long, so a low value cuts many episodes before the answer, and a cut episode is still scored and trained ([When an episode hits a limit](./advanced#when-an-episode-hits-a-limit)). The hands-on script gives each episode 8,192 tokens.
+
+The other one is the last turn. TRL stops running tools once the episode reaches `max_tool_calling_iterations`, so a `submit_answer` written in the final turn is never executed, while the evaluation script runs it and grades the answer. Without a fix, an episode that answers on its last turn would score 0 in training and could score 1 in evaluation. The hands-on script reads that last call and the final reply itself ([The environment class](./environment-factory#the-environment-class)), so both loops grade the same answer.
+
+> [!TIP]
+> Before training in an environment, score the starting model inside the training loop and with your evaluation harness, on the same tasks. If the two numbers are far apart, the loops don't agree.

@@ -1,0 +1,25 @@
+# Conclusion
+
+In this unit you learned:
+
+- An **environment** adds state, tools and its own reward, so the model trains on whole episodes and can look at the files, read its errors and fix its code before it answers.
+- **OpenEnv** environments share one interface (`reset`, `step`, `state`), can expose MCP tools, and run as servers you reach by URL. One that runs real Python needs a sandbox, such as a user per session and a seccomp filter.
+- With **`environment_factory`**, TRL's `GRPOTrainer` runs the agent loop. `reset` gets each example's columns, public methods become tools and `get_reward` reads the reward.
+- The training loop is a harness, and it must **match the evaluation harness**, from the turn limit to how the final answer is read.
+- GRPO gives every token the model wrote, in every turn, the episode's **advantage** relative to the other episodes of the same task. Tool results are masked.
+- Trained over episodes, Qwen3.5-2B went from 0.205 to 0.279 on the held-out tasks, and 0.264 with another seed, both above the base model. The two first-turn runs gained 7.2 points and lost 8.0, so training on the first turn may not improve on the base model.
+
+Training over episodes was also the slowest run so far, since every step waited for the longest episode. Unit 6 is about that cost, and about training through real agent harnesses, where the agent can be one you didn't write.
+
+## Go deeper
+
+- [From reward functions to environments (livestream)](https://www.youtube.com/watch?v=nJV3yUuz6DU&t=960s): from 16:00, what goes into an environment, how to use one beyond RL, and the OpenEnv CLI
+- [From Responses To Trajectories (PyTorch Conference Europe talk)](https://www.youtube.com/watch?v=rPBeXFntJSU&t=270s): how TRL's `environment_factory` runs the agent loop, with several environments in one run and a CARLA driving agent. Its multi-environment code predates the current API
+- [RL for Agents Workshop](https://www.youtube.com/watch?v=cixmqTsi2A4&t=722s): Lewis Tunstall from 12:02 on how agentic RL differs from RL on single answers and what an environment is made of, and Will Brown from 1:13:01 on environments as evaluations
+- [SmolDataEnvs](https://huggingface.co/datasets/FineEnvs/SmolDataEnvs), the dataset behind this unit's tasks
+- [Why RL environments work now](https://huggingface.co/blog/sergiopaniego/rl-environments-story)
+- [Welcome RL Environments to the Hub](https://huggingface.co/blog/rl-environments)
+- [Paint watercolours with code](https://huggingface.co/blog/train-to-paint-with-code)
+- [Autonomous driving with CARLA](https://huggingface.co/blog/sergiopaniego/bringing-carla-to-openenv-trl)
+- [TRL + OpenEnv docs](https://huggingface.co/docs/trl/openenv)
+- [OpenEnv docs](https://huggingface.co/docs/openenv/)

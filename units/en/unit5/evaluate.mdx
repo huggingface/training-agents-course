@@ -1,0 +1,88 @@
+# Evaluate against the baseline
+
+Evaluate the model with [`scripts/unit5/evaluate_data.py`](https://github.com/huggingface/training-agents-course/blob/main/scripts/unit5/evaluate_data.py), together with the base model in the same job, as [Unit 1 recommends](../unit1/evaluating-agents#habits-against-noise). The script runs the same kind of episode the model trained on, with the same prompt, tools, turn limit and grader, on the 61 tasks of SmolDataEnvs' `eval_verified` split. Of those, 9 are easy, 35 medium and 17 hard, as the dataset labels them.
+
+```bash
+hf jobs uv run \
+  --flavor a100-large \
+  --timeout 2h \
+  -v hf://<you>/qwen3.5-2b-grpo-data-env:/models/episodes:ro \
+  scripts/unit5/evaluate_data.py \
+  --models base=Qwen/Qwen3.5-2B episodes=/models/episodes \
+  --num-samples 8
+```
+
+Your model's repo is private, and the platform mounts it as a volume (`-v`), so nothing in the job, the model's code included, ever holds a token. Each model is a `NAME=PATH_OR_ID` pair, with the base model first.
+
+To add the first-turn control, use another volume, `-v hf://<you>/qwen3.5-2b-grpo-data-first-turn:/models/first-turn:ro`, and `first-turn=/models/first-turn` in `--models` before `episodes`. The script then compares every pair.
+
+Each model runs every task 8 times, 488 runs per model. A job with two models takes about 30 minutes on an A100, around $1.25, and one with three about 40 minutes, around $1.70.
+
+## Which eval tasks
+
+The course evaluates on SmolDataEnvs' `eval_verified` split, 61 of the 144 tasks of its eval split. SmolDataEnvs was built automatically from public Kaggle notebooks, so it has noisy items. In this reviewed subset, each gold answer was checked with an independent solution of the task, and every task has CSV, TSV or JSON files under 10 MiB, the kind the course's sandbox handles well. The [dataset card](https://huggingface.co/datasets/FineEnvs/SmolDataEnvs) describes the split. Left out are:
+
+- **Tasks whose gold answer depends on a choice the question doesn't state**, such as how missing values are handled.
+- **Machine-learning questions without a fixed split, seed or model**, such as "Which feature matters most to the model?"
+- **Tasks whose data file also appears, byte for byte, in the training tasks**, uploaded again under another Kaggle dataset's name.
+
+The scripts load the split at a pinned commit of the dataset, check the hash of its task ids, and print `eval_verified: 61 tasks, sha256 7b8293faf562` before the first model runs. Run the same kind of check on any public benchmark before you trust a gain on it. You can browse the tasks in the [dataset viewer](https://huggingface.co/datasets/FineEnvs/SmolDataEnvs/viewer).
+
+## Reading the output
+
+Each model gets a block of `[eval]` lines, with how its runs ended (`submit_answer`, a text answer or out of turns), how many hit a tool error and the score by difficulty, then a `RESULT` line with its mean reward. It also prints 2 full episodes per model (`--print-samples N`), the quickest way to see what a number means.
+
+The job ends with the `[compare]` lines. The first ones give each model's score with a 95% interval, and the rest compare every pair of models on the same tasks ([Paired comparisons](#paired-comparisons)), as in this line from our job:
+
+```
+[compare] episodes - base: +0.0738 [+0.0287, +0.1209], share of draws above 0 1.000, tasks better/worse/tied 26/7/28
+```
+
+## Our results
+
+We trained each rollout twice, with seeds 42 and 43, and evaluated the four models and the base model in one job.
+
+| Model | Score, 95% interval | Easy / medium / hard | Ended with `submit_answer` | Answered in text | Ran out of turns | Runs with a tool error |
+|---|---|---|---|---|---|---|
+| Qwen3.5-2B, no training | 0.205 [0.137, 0.281] | 0.68 / 0.14 / 0.08 | 34% | 8% | 58% | 84% |
+| GRPO on the first turn, seed 42 | 0.277 [0.189, 0.369] | 0.76 / 0.24 / 0.09 | 45% | 4% | 51% | 91% |
+| GRPO on the first turn, seed 43 | 0.125 [0.068, 0.193] | 0.42 / 0.10 / 0.02 | 9% | 34% | 57% | 92% |
+| GRPO over episodes, seed 42 | 0.279 [0.197, 0.363] | 0.78 / 0.23 / 0.13 | 41% | 0.4% | 58% | 84% |
+| GRPO over episodes, seed 43 | 0.264 [0.178, 0.355] | 0.81 / 0.20 / 0.11 | 41% | 0% | 59% | 80% |
+
+Both runs over episodes score above the base model. The first-turn runs disagree, one about as high as the episodes runs and the other well below the base model. The intervals overlap a lot, so from this table alone you couldn't say which model beats which.
+
+## Paired comparisons
+
+Each score's interval is wide because the tasks differ so much. Most easy tasks are solved in most runs and most hard ones in none, and the interval measures how much the average would move with a different draw of 61 tasks.
+
+Two models evaluated on the same tasks don't need that much room. The script averages, over tasks, the difference between the two models' mean rewards on each task. A hard task that both models fail adds 0 to the difference, however hard it is, so the variation from task to task mostly cancels out. The interval comes from a **bootstrap over tasks**. The script draws 61 tasks with replacement 5,000 times, keeping all 8 runs of a task together, and takes the middle 95% of the averages it gets.
+
+| Comparison, 95% interval (tasks better / worse / tied) | Seed 42 | Seed 43 |
+|---|---|---|
+| episodes minus base | +0.074 [+0.029, +0.121] (26 / 7 / 28) | +0.059 [+0.014, +0.105] (20 / 7 / 34) |
+| first turn minus base | +0.072 [+0.023, +0.125] (22 / 8 / 31) | -0.080 [-0.131, -0.033] (7 / 23 / 31) |
+| episodes minus first turn | +0.002 [-0.053, +0.057] (17 / 16 / 28) | +0.139 [+0.068, +0.213] (25 / 5 / 31) |
+
+Both episodes runs beat the base model, by 7.4 and 5.9 points (a point is 0.01 of score, so +0.074 and +0.059), with intervals above 0. The two first-turn runs went in opposite directions, 7.2 points above the base model with seed 42 and 8.0 points below it with seed 43, and both intervals exclude 0. So the episodes model and the first-turn model tie with seed 42, an interval centered on 0, and the episodes model wins clearly with seed 43. About half the tasks are tied in every pair, most of them because both models fail every run.
+
+<figure class="image text-center">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit5-paired.html" title="Paired differences, task by task" width="100%" style="border: 0; height: max(min(686px, calc((344px - 100vw) * 4000)), min(628px, calc((100vw - 343px) * 4000), calc((428px - 100vw) * 4000)), min(587px, calc((100vw - 427px) * 4000), calc((500px - 100vw) * 4000)), min(529px, calc((100vw - 499px) * 4000), calc((573px - 100vw) * 4000)), min(549px, calc((100vw - 572px) * 4000), calc((620px - 100vw) * 4000)), min(508px, calc((100vw - 619px) * 4000)));" loading="lazy"></iframe>
+  <figcaption>Each bar is one of the 61 eval tasks, sorted by the difference between two models' mean reward on it, out of 8 runs each. Switch between the three pairs and the two seeds. Most tasks are tied at 0, and the average of all the bars is the paired difference in the table.</figcaption>
+</figure>
+
+By difficulty, the two seed-42 models are close at every level, 0.78 against 0.76 on easy tasks and 0.23 against 0.24 on medium ones. The episodes model is ahead on hard tasks, 0.13 against 0.09, but that gap is 17 correct runs against 12, out of 136 runs on hard tasks per model, a hint at most.
+
+## Runs vary too
+
+The intervals above cover the noise of the evaluation, which tasks were drawn and how the model sampled, not the noise of training. Each row is one training run, and two runs with the same settings can end up in different places. Here the two first-turn runs ended 15 points apart, about twice the gain either episodes run made over the base model.
+
+The `ended by` line shows what went wrong with seed 43. The first-turn model ended 34% of its runs with a plain-text reply instead of calling `submit_answer`, against 8% for the base model, and its replies got shorter, 150 tokens per turn against about 380. The harness still grades a text answer, but most of these were wrong, 114 of 164. Only 9% of its runs ended with `submit_answer`. The first-turn reward grades a text reply, a printed result and a `submit_answer` call the same way ([the first-turn control](./hands-on#the-first-turn-control)), so nothing in it pushes the model to finish with the tool. In both episodes runs, text replies almost disappeared, 2 of 488 runs with seed 42 and none with seed 43. When a score looks wrong, read how the runs ended before you blame the method, and read more episodes with `--print-samples 10`.
+
+So this evaluation supports that training over episodes improved on the base model with both seeds, and training on the first turn may not. To claim that one method beats the other in general, you'd train each with more seeds and compare the spread of the runs. Two methods that differ by less than the spread between runs of the same method can't be told apart with one run each.
+
+Most runs of every model hit at least one tool error, which is normal when exploring a file means trying a column name and reading the traceback. More than half the runs of every model in the table still use all ten turns without answering, so most of the remaining room is in getting those runs to answer.
+
+## What's slow
+
+Training over episodes took 93 to 128 minutes in our runs, and training on the first turn 12 to 15 minutes (about 25 for the whole job), on the same tasks with the same number of samples. In a synchronous trainer like this one, each step waits for every episode of the batch to finish before the model is updated, and the training side of the GPU sits idle meanwhile. An episode can take ten turns, each with a tool call, while some end after two. The longer and more uneven the episodes, the more time is lost.

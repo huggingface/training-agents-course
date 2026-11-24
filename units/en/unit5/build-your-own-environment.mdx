@@ -1,0 +1,102 @@
+# Build and share your own environment
+
+When no existing environment covers your agent's work, you write one, a new world for the agent to act in. Here you build a small one and share it as a Space, all on CPU. To get more tasks for a world you already have, see [Where tasks come from](./advanced#where-tasks-come-from) (Repo2RLEnv, SmolDataEnvs).
+
+## What you'll build
+
+The agent answers a question about a fruit sales table it can't see. It calls `filter` to read matching rows, then `submit_answer`, which the environment grades against a gold answer it keeps. It keeps the data-analysis environment's ideas (state across steps, tools, a reward inside the environment) but runs no model code, so a free CPU Space can host it. Full code: [`scripts/unit5/table_env`](https://github.com/huggingface/training-agents-course/tree/main/scripts/unit5/table_env).
+
+## Start from the template
+
+```bash
+pip install openenv==0.15.0
+openenv init table_env
+```
+
+This creates `models.py` (action and observation types), `client.py` and `server/`. The template has one action type, so the tool is a field of `TableAction`, next to `column` and `value`. In `server/table_env_environment.py`, `reset` picks one of three questions and keeps its gold answer on the server, and `step` does the rest:
+
+```python
+def step(self, action: TableAction, **kwargs) -> TableObservation:
+    self._state.step_count += 1
+    if action.tool == "submit_answer":
+        reward = 1.0 if action.value.strip().lower() == self._gold.lower() else 0.0
+        return TableObservation(question=self._question, result="Answer received.", done=True, reward=reward)
+    rows = [row for row in ROWS if str(row.get(action.column, "")).lower() == action.value.strip().lower()]
+    result = "\n".join(str(row) for row in rows) or "No rows match."
+    done = self._state.step_count >= MAX_STEPS  # out of steps without an answer: reward 0
+    return TableObservation(question=self._question, result=result, done=done, reward=0.0)
+```
+
+## Run it locally
+
+Start the server with `uv run server` in the `table_env` folder, and play one episode:
+
+```python
+from table_env import TableAction, TableEnv
+
+with TableEnv(base_url="http://localhost:8000").sync() as env:
+    result = env.reset(task_id=0)
+    print(result.observation.question)
+    result = env.step(TableAction(tool="filter", column="fruit", value="apples"))
+    print(result.observation.result)
+    result = env.step(TableAction(tool="submit_answer", value="73"))
+    print(result.reward, result.done)
+```
+
+```text
+How many kg of apples were sold in total?
+{'city': 'Madrid', 'fruit': 'apples', 'kg': 30}
+{'city': 'Paris', 'fruit': 'apples', 'kg': 25}
+{'city': 'Rome', 'fruit': 'apples', 'kg': 18}
+1.0 True
+```
+
+## Check it before you share it
+
+```bash
+openenv validate . --level static
+```
+
+This checks the `validation:` block of `openenv.yaml` (reward range, resources, verifier) without Docker. It prints `PASS static.manifest`, and `SKIP` for checks this version doesn't implement yet.
+
+<details>
+<summary>Runtime validation</summary>
+
+`--level runtime` builds the image with Docker and replays the episode in `validation/runtime.json` (declared under `execution:` in `openenv.yaml`, or the checks are skipped). It checks, among other things, that the reward stays in range, that sessions don't share state and that the same actions give the same result. All pass for `table_env`. See the [CLI reference](https://huggingface.co/docs/openenv/reference/cli) and [Check each task before training](./advanced#check-each-task-before-training).
+
+</details>
+
+## Share it
+
+```bash
+openenv push --private
+```
+
+A private Space only answers requests that carry a token, so pass a read-only one as a header:
+
+```python
+from huggingface_hub import get_token
+
+headers = {"Authorization": f"Bearer {get_token()}"}
+with TableEnv(base_url="https://<you>-table-env.hf.space", headers=headers).sync() as env:
+    ...  # the pears question
+```
+
+```text
+Which city sold the most pears?
+...
+{'city': 'Paris', 'fruit': 'pears', 'kg': 40}
+1.0 True
+```
+
+Without the header, the Space answers 404. Don't add the token as a Space secret, since the environment never needs it. Before making the Space public, check that its files and variables hold no secret and that no observation reveals the gold answer, then run `hf repos settings <you>/table_env --repo-type space --public`. The `openenv` tag helps others find it.
+
+## Connect it to TRL
+
+The class you pass to `environment_factory` wraps your client, like `DataEnv` on the [previous page](./environment-factory): public methods `filter` and `submit_answer` each send a `TableAction`, and `get_reward` returns the submit step's reward. Before you train, check these:
+
+- Score your starting model inside TRL's loop and with your own evaluation, on the same tasks ([What a mismatch costs](./from-rewards-to-environments#what-a-mismatch-costs)).
+- Make sure the environment never gets your tokens. If it runs real Python, it needs a sandbox like the one on the [OpenEnv page](./openenv#what-runs-the-code).
+- Run one server per training job, or make sure a shared one can take your sessions. Each rollout holds one session for its whole episode, and the server refuses sessions beyond `max_concurrent_envs` (8 here, and `MAX_CONCURRENT_ENVS`, 64 by default, in the data-analysis environment). Raise it only if sessions keep their state apart.
+
+The OpenEnv docs have a [full guide to building an environment](https://huggingface.co/docs/openenv/guides/first-environment), and [the OpenEnv organization](https://huggingface.co/openenv) has many to start from.
