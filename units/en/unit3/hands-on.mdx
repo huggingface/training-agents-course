@@ -37,8 +37,8 @@ The trainer logs every five steps. The main number is `loss`, the divergence bet
 
 In our runs of this script, `loss` was about 0.45 at the first log (step 5) and dropped to about 0.30 by step 40. Most of the drop happens there. After that it moved between about 0.26 and 0.33, and it ended at 0.27 to 0.29 at step 150. The job logs print these values too, so you can compare your run without Trackio.
 
-<figure class="image text-center">
-  <iframe src="https://training-agents-course-figures.static.hf.space/unit3-distill-loss.html" title="Distillation loss" width="100%" style="border: 0; height: max(398px, min(448px, calc(456px - (100vw - 320px) * 0.36), calc((562px - 100vw) * 4000)), min(418px, calc(426px - (100vw - 562px) * 0.06), calc((100vw - 561px) * 4000), calc((1024px - 100vw) * 4000)));" loading="lazy"></iframe>
+<figure class="image text-center" style="container-type: inline-size;">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit3-distill-loss.html" title="Distillation loss" width="100%" style="border: 0; height: max(418px, min(448px, calc((352px - 100cqw) * 9999)));" loading="lazy"></iframe>
   <figcaption>The distillation loss of our latest run drops from about 0.45 to about 0.30 by step 40 and then levels off at about 0.30. The grey band is the range over our three runs, which stay within 0.02 of each other.</figcaption>
 </figure>
 

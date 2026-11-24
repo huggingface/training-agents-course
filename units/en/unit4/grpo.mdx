@@ -15,8 +15,8 @@ $$A_i = \frac{r_i - \text{mean}(r_1, \ldots, r_8)}{\text{std}(r_1, \ldots, r_8)}
 
 TRL adds a tiny number (0.0001) to the standard deviation, so a group where every reward is the same gives 0 instead of a division by zero.
 
-<figure class="image text-center">
-  <iframe src="https://training-agents-course-figures.static.hf.space/unit4-grpo-group.html" title="One GRPO group: rewards and advantages of 8 attempts at the same problem" width="100%" style="border: 0; height: max(408px, min(544px, calc(556px - (100vw - 320px) * 0.54), calc((488px - 100vw) * 4000)), min(428px, calc(432px - (100vw - 488px) * 0.04), calc((100vw - 487px) * 4000), calc((1024px - 100vw) * 4000)));" loading="lazy"></iframe>
+<figure class="image text-center" style="container-type: inline-size;">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit4-grpo-group.html" title="One GRPO group: rewards and advantages of 8 attempts at the same problem" width="100%" style="border: 0; height: max(calc(511px - 100cqw * 0.1), min(calc(724px - 100cqw * 0.6), calc((392px - 100cqw) * 9999)));" loading="lazy"></iframe>
   <figcaption>One group of 8 attempts at the same problem. Try a new group, or one where every attempt passes or fails.</figcaption>
 </figure>
 
@@ -39,8 +39,8 @@ The formula has two consequences:
 
 With \\( A = 1 \\) for every token and the teacher's tokens instead of the model's own, this would be Unit 2's cross-entropy loss.
 
-<figure class="image text-center">
-  <iframe src="https://training-agents-course-figures.static.hf.space/unit4-nudge-policy.html" title="Nudging one attempt" width="100%" style="border: 0; height: max(216px, min(336px, calc((512px - 100vw) * 4000)), min(272px, calc(279px - (100vw - 512px) * 0.28), calc((100vw - 511px) * 4000), calc((608px - 100vw) * 4000)), min(216px, calc((100vw - 607px) * 4000), calc((1024px - 100vw) * 4000)));" loading="lazy"></iframe>
+<figure class="image text-center" style="container-type: inline-size;">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit4-nudge-policy.html" title="Nudging one attempt" width="100%" style="border: 0; height: max(216px, min(356px, calc((476px - 100cqw) * 9999)), min(272px, calc((556px - 100cqw) * 9999)));" loading="lazy"></iframe>
   <figcaption>One attempt at reverse_words, split into its real Qwen3 tokens. Switch between an attempt that did better and one that did worse than its group. Illustrative probabilities, with a much bigger step than a real update.</figcaption>
 </figure>
 
@@ -48,8 +48,8 @@ With \\( A = 1 \\) for every token and the teacher's tokens instead of the model
 
 If every attempt in a group gets the same reward, every advantage is zero. With \\( A = 0 \\) every token's loss is zero, so that problem contributes nothing to the update. This happens on problems that are too easy, where all eight attempts pass, and too hard, where all eight fail. So GRPO learns most from problems the model solves **sometimes**. The figure shows how fast the signal disappears near both ends, sooner for smaller groups.
 
-<figure class="image text-center">
-  <iframe src="https://training-agents-course-figures.static.hf.space/unit4-which-groups.html" title="Which groups teach" width="100%" style="border: 0; height: max(456px, min(688px, calc(697px - (100vw - 320px) * 0.4), calc((392px - 100vw) * 4000)), min(610px, calc(660px - (100vw - 392px) * 0.34), calc((100vw - 391px) * 4000), calc((656px - 100vw) * 4000)), min(456px, calc((100vw - 655px) * 4000), calc((1024px - 100vw) * 4000)));" loading="lazy"></iframe>
+<figure class="image text-center" style="container-type: inline-size;">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit4-which-groups.html" title="Which groups teach" width="100%" style="border: 0; height: max(456px, min(661px, calc((340px - 100cqw) * 9999)), min(calc(662px - 100cqw * 0.1), calc((608px - 100cqw) * 9999)));" loading="lazy"></iframe>
   <figcaption>Groups of attempts at a problem the model solves some fraction of the time. Greyed groups got the same result in every attempt and teach nothing. A simple model where each attempt passes or fails on its own.</figcaption>
 </figure>
 
