@@ -1,0 +1,66 @@
+# The project
+
+Train `Qwen/Qwen3.5-2B` to answer questions about data files in the course's data-analysis environment, and make it score as high as you can on tasks it has never seen.
+
+Everything around the model stays as in Unit 5: the SmolDataEnvs-style questions about CSV, TSV or JSON files, the prompt, the two tools `run_python` and `submit_answer`, the ten-turn limit and the dataset's grader. You change the model's weights, by any method you like.
+
+## Starting points
+
+Any method from the course works, and so does a combination. These are the ones with a course script:
+
+| Starting point | Script | What it changes | Gain on the hidden tasks in our calibration |
+|---|---|---|---|
+| GRPO on the first turn | `scripts/unit5/train_grpo_data.py --first-turn` | Trains only the first turn, like Unit 4. Cheap, but in our runs it tied GRPO over episodes with one seed and lost 8 points to the base model with another ([Runs vary too](../unit5/evaluate#runs-vary-too)) | not checked |
+| GRPO over whole episodes | [`scripts/unit5/train_grpo_data.py`](https://github.com/huggingface/training-agents-course/blob/main/scripts/unit5/train_grpo_data.py) | The Unit 5 run. Repeated as it is, it lands close to the pass line | +0.037 [+0.003, +0.074] with seed 42, a pass by a small margin, and +0.064 [+0.027, +0.104] with seed 43 |
+| Async GRPO over whole episodes | [`scripts/unit6/train_async_grpo_data.py`](https://github.com/huggingface/training-agents-course/blob/main/scripts/unit6/train_async_grpo_data.py) | The same training on two GPUs, faster. With `--num-tasks 885`, as in the [Unit 6 hands-on](../unit6/hands-on), it covers the whole training split | +0.149 [+0.102, +0.198] with `--num-tasks 885` |
+| SFT on a stronger agent's traces | [`scripts/unit6/sft_harness_traces.py`](https://github.com/huggingface/training-agents-course/blob/main/scripts/unit6/sft_harness_traces.py) | Copies how a 397B teacher works through these tasks in OpenCode. Our SFT model kept calling OpenCode's tools in the course's harness ([Unit 6](../unit6/training-through-a-harness)), so it only helps with traces from the same harness | not checked |
+
+The last column is the gain over the base model on the hidden tasks, with its 95% interval ([The pass rule](./certificate#the-pass-rule)). The async run on all 885 tasks passed with a wide margin, so make it your first submission: about 40 minutes and $7 to train, and $1.25 to evaluate next to the base model ([What it costs](#what-it-costs)). Then try to improve on it.
+
+## The steps
+
+1. **Read your baseline.** Evaluate the base model and the Unit 5 model in one job, with `--dump-runs` ([Unit 5 evaluation](../unit5/evaluate)), and `--print-samples 5` for more episodes. Read how runs end (the `runs ended by` line), which difficulty they fail and a few episodes. A model that runs out of turns needs a different fix from one that answers fast and wrong.
+2. **Pick one change and write down what you expect**, for example "80 steps instead of 40 ends more runs with `submit_answer` and gains on medium tasks".
+3. **Train.** In the GRPO scripts, keep `--time-budget-min` below the job timeout, so the model is pushed even when a run is slower than planned ([Train longer](#changes-worth-testing)).
+4. **Evaluate against the base model, in the same job,** with `scripts/unit5/evaluate_data.py` and `--num-samples 8`, and read the paired difference, not only the scores ([Paired comparisons](../unit5/evaluate#paired-comparisons)). If its interval includes 0, the change hasn't shown a gain yet.
+5. **Repeat or submit.** Keep what helped and try the next change. When you have a model you trust, [submit it](./certificate#how-to-submit). Keep the eval split for measuring, not for tuning ([Rules](./certificate#training)).
+
+## Where the score is
+
+In our Unit 5 evaluation, the model trained over episodes with seed 42 solved 78% of the runs on easy tasks, 23% on medium ones and 13% on hard ones. Almost all the room is in medium and hard tasks.
+
+How runs end tells you more than the score. After training over episodes, 41% of the runs ended with `submit_answer`, up from 34% for the base model, and 58% still ran out of turns, as many as for the base model. The async model of Unit 6 ran out of turns in only 16% of its runs. A run that runs out of turns scores 0 even when the model had computed the right number.
+
+## Changes worth testing
+
+- **Train longer.** The training split has 885 tasks. The Unit 5 run sees 160 of them in 40 steps, so `--max-steps` up to about 220 still brings new tasks. A step took 2.3 to 3.2 minutes on an A100 in our runs, and the script stops after `--time-budget-min` minutes, 300 by default, below the `--timeout 6h` of the Unit 5 command. A slow run then stops around step 90, so plan up to about 90 steps, or raise all three, for example `--max-steps 160 --time-budget-min 540 --timeout 10h`, about 6 to 9 hours and $16 to $22 on `a100-large`, or `--max-steps 220 --time-budget-min 720 --timeout 13h`, about 8.5 to 12 hours and $21 to $30. Try a short version first. For more than 885 tasks, edit `PER_DATASET` or the filters in the script's `build_train_split`.
+- **Pick tasks with something to teach.** A GRPO group where all 8 attempts get the same reward teaches nothing. No script has a flag for this. Score a slice of the training tasks with the base model first, for example with a copy of `evaluate_data.py` that reads the `train` split, then edit `build_train_split` to keep the tasks it solves sometimes.
+- **Start from a better model (advanced, needs your own code).** Every script takes a `--model`, so you can chain them: SFT on a stronger agent's traces, then GRPO from the SFT model ([Unit 2](../unit2/introduction), [Unit 6](../unit6/training-through-a-harness)). The traces have to come from the course's harness. Our SFT on the OpenCode traces scored 0.006 there, which leaves GRPO almost nothing to learn from. Run a stronger model on training tasks with the `run_episode` loop of `evaluate_data.py`, keep the solved episodes, redact anything that looks like a secret and refuse to push if one remains, then push them to a private dataset. Unit 2's [`generate_traces.py`](https://github.com/huggingface/training-agents-course/blob/main/scripts/unit2/generate_traces.py) does this for MBPP and is the pattern to copy. The teacher is served with vLLM inside the job, so it has to fit on the job's GPU. Evaluate the SFT model next to the base model before you train on top of it.
+- **Watch the length of the turns.** In our Unit 5 run, 3.5% of the episodes hit the 8,192-token budget on average, and up to 16% in some steps. The grader also scores answers over 1,000 characters as 0. Track tokens per turn and the share of episodes cut at the budget.
+- **Compare seeds before methods.** Our two first-turn runs ended 15 points apart. When two settings differ by less than that, train each twice with different seeds (`--seed`) before you decide.
+
+## Habits that save money
+
+- Start every new idea with a short run and check the first log lines (environment start, first step, step time) before the long one.
+- Before you keep a model for use beyond these tasks, run a general benchmark next to the base model, as in [Measure what you didn't train on](../unit1/evaluating-agents#measure-what-you-didnt-train-on).
+- Keep notes of each run: settings, steps trained, score, paired difference and cost. The model card is a good place for them.
+
+## What it costs
+
+Approximate times and costs from our runs, setup included, at November 2026 prices:
+
+| Run | Hardware | Time | Cost |
+|---|---|---|---|
+| SFT on the 500 OpenCode traces | `h200` | about 20 minutes | about $1.70 |
+| GRPO on the first turn, 40 steps | `a100-large` | about 25 minutes | about $1 |
+| GRPO over episodes, 40 steps | `a100-large` | about 1 hour 40 minutes to 2 hours 15 minutes | about $4 to $6 |
+| Async GRPO over episodes, 885 tasks | `h200x2` | about 40 minutes | about $7 |
+| Evaluation of 2 models, 61 tasks x 8 | `a100-large` | about 30 minutes | about $1.25 |
+| Evaluation of 3 models, 61 tasks x 8 | `a100-large` | about 40 minutes | about $1.70 |
+| Evaluation on the hidden tasks, base model and yours | course account | about 30 minutes to 2 hours, depending on the GPU | free for you |
+
+One training run over episodes with its evaluation comes to about $5.50 to $7. A project with an SFT start, one GRPO run and two evaluations comes to about $8.50 to $11.
+
+## What you submit
+
+A public model repo in your own Hub account with the trained weights, and the `[compare]` line of your own `evaluate_data.py` run ([Rules](./certificate#rules), [How to submit](./certificate#how-to-submit)). The model card isn't graded, but it's a good place for what you changed, your scores and what didn't work.

@@ -1,0 +1,43 @@
+# Conclusion
+
+In the final project you ran the whole loop on your own: measure a baseline, choose a change, train, evaluate against the base model in the same job and decide from the paired difference. That loop is what you'll reuse on any model or task.
+
+## What the course covered
+
+- **Unit 1**: measuring an agent, with a harness, traces, a score with its noise and comparisons in the same job.
+- **Unit 2**: supervised fine-tuning on a stronger model's traces.
+- **Unit 3**: distillation, where the student learns from the teacher's tokens on its own attempts.
+- **Unit 4**: GRPO with verifiable rewards, and how a reward can be hacked.
+- **Unit 5**: training inside an environment, over whole episodes, on the data-analysis agent.
+- **Unit 6**: async training, one sandbox per rollout and training through a real agent's harness.
+- **Unit 7**: your own choices, checked on tasks nobody had seen.
+
+## Where to go next
+
+- **Your own task.** Build an environment with [Unit 5's guide](../unit5/build-your-own-environment) and run the same loop on it.
+- **Another model.** Every script takes `--model`. A larger model needs a larger GPU.
+- **Real agent harnesses.** Unit 6's harness pages link the TRL examples for RL through OpenCode and other harnesses. They cost more than the course runs.
+- **Share your work.** Once your model passes the checks in the [rules](./certificate#the-model), make it public and add the runs that worked and the ones that didn't to its model card. Then gather it in a collection with your environment Space, if you built one, and a public copy of your Trackio dashboard:
+
+```bash
+hf collections create "Training Agents course"   # prints the collection's slug
+hf collections add-item <slug> <you>/<model> model
+hf collections add-item <slug> <you>/<env-space> space
+uvx trackio freeze --space-id <you>/training-agents-course-trackio --project training-agents-course
+hf collections add-item <slug> <you>/training-agents-course-trackio_static space
+```
+
+`trackio freeze` copies every run of the project to a new public, read-only Space and leaves yours private. If your token doesn't have the collections permission, the "Add to collection" button on each repo's page does the same.
+
+Thank you for taking the course.
+
+## Go deeper
+
+- [SmolDataEnvs](https://huggingface.co/datasets/FineEnvs/SmolDataEnvs): the data-analysis tasks and their grader
+- [OpenEnv documentation](https://huggingface.co/docs/openenv)
+- [TRL documentation](https://huggingface.co/docs/trl)
+- [The ultimate guide to multi-harness RL](https://huggingface.co/spaces/FineEnvs/multi-harness-rl)
+- [Harness adapters: safe RL for efficient agentic development](https://huggingface.co/blog/harness-hub/harness-adapters)
+- [One sandbox per rollout, or how labs run RL for agents in 2026](https://huggingface.co/blog/sergiopaniego/rl-environments-2026)
+- [How frontier models train on outcomes in 2026](https://huggingface.co/blog/sergiopaniego/agentic-rl-2026)
+- [Post-Training AI](https://www.oreilly.com/library/view/post-training-ai/0642572382193/), Ben Burtenshaw's book (O'Reilly, early release)
