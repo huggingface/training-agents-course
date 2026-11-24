@@ -18,8 +18,8 @@
 #     "transformers==5.23.0",
 #     "openai==3.51.0",
 #     "datasets==5.2.0",
-#     "openenv==0.14.0",
-#     "openenv-coding_env @ git+https://github.com/openenv/OpenEnv@v0.14.0#subdirectory=envs/coding_env",
+#     "openenv==0.15.0",
+#     "openenv-coding_env @ git+https://github.com/openenv/OpenEnv@v0.15.0#subdirectory=envs/coding_env",
 # ]
 # ///
 
