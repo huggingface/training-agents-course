@@ -1,0 +1,127 @@
+# Hands-on: GRPO with verifiable rewards
+
+In this exercise you train Qwen3-1.7B with GRPO on the first turn of the agent, using [`scripts/unit4/train_grpo.py`](https://github.com/huggingface/training-agents-course/blob/main/scripts/unit4/train_grpo.py). One HF Job generates attempts with vLLM, scores them with the tests reward from the [reward functions](./reward-functions) page, updates the model and pushes it as a private repo.
+
+## Run it
+
+From the root of the course repository, replacing `<you>` with your Hub username:
+
+```bash
+hf jobs uv run \
+  --flavor a100-large \
+  --timeout 90m \
+  -s HF_TOKEN \
+  scripts/unit4/train_grpo.py \
+  --push-to <you>/qwen3-1.7b-grpo \
+  --trackio-space-id <you>/training-agents-course-trackio
+```
+
+This job takes a while. To get your terminal back, add `--detach` after `run` and follow the logs with `hf jobs logs -f <job_id>`, as in [Unit 1](../unit1/hands-on).
+
+As in [Unit 2](../unit2/hands-on), `--trackio-space-id` sends the training curves to a private Trackio Space in your account, where this run shows up as `unit4-grpo`.
+
+Training took 33 minutes in our latest run on an A100 (`a100-large`, $2.50 per hour), about $1.40. Installing packages, loading the model and starting the coding environment add a few minutes, so the whole job takes about 35 to 50 minutes and costs around $1.50 to $2.10 (approximate). Most of the training time goes to scoring, since every attempt runs its code and the tests in its own session of the coding environment.
+
+You can also hand this page to your code agent. It can read the `.md` version and run the same command. See [Working through the course with your agent](../unit0/onboarding#working-through-the-course-with-your-agent).
+
+
+## What to watch
+
+The trainer logs every five steps. The two numbers that matter most:
+
+- **`reward`**, the average reward of the batch. It should go up over the run. It moves a lot from step to step, because each step sees different problems, so look at the trend.
+- **`frac_reward_zero_std`**, the fraction of groups where every attempt got the same reward. If it climbs towards 1, most groups stop teaching anything, as explained on the [GRPO](./grpo) page. (`reward_std` is the spread of rewards across the whole batch, which isn't the same thing.)
+
+In our latest run the average `reward` went from about 0.45 in the first quarter of the steps to about 0.55 in the last quarter, and `frac_reward_zero_std` from about 0.42 to 0.55. Even at the start, about four groups in ten taught nothing, probably because many training problems are ones the base model almost always or almost never solves (the figure on that page shows why). The second number rising is expected. As the model gets better, more groups solve every test in all eight attempts, and those groups stop teaching anything.
+
+The figure below shows these curves from our run, with two more next to them: `entropy`, a measure of how spread out the model's next-token probabilities are (the [advanced page](./advanced) explains why it matters), and the average completion length. It also shows the shapes to look for when a run stalls or collapses.
+
+<figure class="image text-center">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit4-reading-the-run.html" title="Reading the run" width="100%" style="border: 0; height: max(min(868px, calc(892px - (100vw - 320px) * 1.06), calc((536px - 100vw) * 4000)), min(592px, calc((100vw - 535px) * 4000), calc((832px - 100vw) * 4000)), min(436px, calc(490px - (100vw - 832px) * 0.6), calc((100vw - 831px) * 4000), calc((1024px - 100vw) * 4000)), min(592px, calc((100vw - 1023px) * 4000), calc((1102px - 100vw) * 4000)), min(436px, calc(447px - (100vw - 1102px) * 0.26), calc((100vw - 1101px) * 4000), calc((1280px - 100vw) * 4000)), min(592px, calc((100vw - 1279px) * 4000), calc((1372px - 100vw) * 4000)), min(436px, calc(443px - (100vw - 1372px) * 0.22), calc((100vw - 1371px) * 4000), calc((1500px - 100vw) * 4000)), min(394px, calc(398px - (100vw - 1500px) * 0.02), calc((100vw - 1499px) * 4000)));" loading="lazy"></iframe>
+  <figcaption>The healthy tab is our Unit 4 run, as logged by the trainer. The stalled and collapsing tabs are schematic. Each tab lists what to check.</figcaption>
+</figure>
+
+## Inside the script
+
+The reward is a plain Python function. It gets the batch of completions and the dataset's columns for each one, and returns one number per completion:
+
+```python
+def tests_reward(completions, test_list, test_setup_code, **kwargs):
+    """Fraction of the problem's tests that pass against the code in the first tool call."""
+    rewards = []
+    for completion, tests, setup in zip(completions, test_list, test_setup_code):
+        code = first_tool_call_code(completion)  # None if there's no valid run_python call
+        rewards.append(0.0 if code is None else score_in_env(code, tests, setup))
+    return rewards
+```
+
+`score_in_env` opens a fresh session in the coding environment, runs the code and then each test as separate steps, and returns the fraction that passed. (The script runs the scoring in parallel threads, which this version leaves out.) The trainer takes the reward and the problems:
+
+```python
+from trl import GRPOConfig, GRPOTrainer
+
+trainer = GRPOTrainer(
+    model="Qwen/Qwen3-1.7B",
+    reward_funcs=tests_reward,
+    train_dataset=dataset,        # a "prompt" column plus test_list and test_setup_code
+    args=GRPOConfig(
+        num_generations=8,        # the size of each group
+        per_device_train_batch_size=16,
+        gradient_accumulation_steps=4,
+        learning_rate=1e-6,
+        max_steps=150,
+        use_vllm=True,
+    ),
+)
+trainer.train()
+```
+
+Every column of the dataset other than `prompt` reaches the reward function as a keyword argument, which is how `tests_reward` gets each problem's tests.
+
+## Training settings
+
+The Default column is what `GRPOConfig` uses in TRL 1.18 when a setting isn't passed:
+
+| Setting | Value | Default | Why |
+|---|---|---|---|
+| `per_device_train_batch_size` | 16 | 8 | with 4 accumulation steps, 64 completions per step, so 8 problems per step |
+| `gradient_accumulation_steps` | 4 | 1 | as above |
+| `max_steps` | 150 | set by the epochs | 1,200 problems in total, each of the 464 training problems about 2.6 times |
+| `use_vllm` | `True` | `False` | fast generation, inside the training process (the default `vllm_mode="colocate"`, with 30% of the GPU memory) |
+| `num_generations` | 8 | 8 | default. Attempts per problem, the size of each group |
+| `temperature` | 1.0 | 1.0 | default. Enough variety inside each group |
+| `learning_rate` | 1e-6 | 1e-6 | default. Small, as is common when a model trains on its own generations |
+| `max_completion_length` | 512 | 512 | default. Each attempt is one turn, usually a short tool call, far below the limit |
+
+## From the base model or from SFT
+
+The command above starts from Qwen3-1.7B, so you can compare GRPO with SFT and distillation on equal terms. RL is also often run after SFT, and the script takes `--model`, so you can start from your Unit 2 model instead:
+
+```bash
+hf jobs uv run \
+  --flavor a100-large \
+  --timeout 90m \
+  -s HF_TOKEN \
+  scripts/unit4/train_grpo.py \
+  --model <you>/qwen3-1.7b-sft \
+  --push-to <you>/qwen3-1.7b-sft-grpo \
+  --trackio-space-id <you>/training-agents-course-trackio \
+  --run-name unit4-sft-grpo
+```
+
+If your Unit 2 model isn't available, start from ours instead: `--model training-agents-course/qwen3-1.7b-sft`.
+
+It costs about the same as the run above. Evaluate it as on the [next page](./evaluate), mounting `<you>/qwen3-1.7b-sft-grpo` as the volume. The evaluation page shows what we got both ways.
+
+## Try a change
+
+`reward_funcs` takes a list, and TRL adds the rewards up. Open your copy of `scripts/unit4/train_grpo.py` and add a second reward that pays for a well-formed tool call, even when the tests fail:
+
+```python
+def format_reward(completions, **kwargs):
+    return [0.2 if first_tool_call_code(c) is not None else 0.0 for c in completions]
+
+trainer = GRPOTrainer(..., reward_funcs=[tests_reward, format_reward], ...)
+```
+
+`hf jobs uv run` uploads the local file, so the job runs your edited script. Run it with a new `--run-name` and compare the curves in Trackio. TRL logs each reward separately (`rewards/tests_reward/mean` and `rewards/format_reward/mean`), so you can see whether the model already writes valid calls almost every time, in which case the extra reward changes little, or whether it learns to. Then think about what could go wrong if you raised 0.2 to 1.0, with [Reward hacking](./reward-hacking) in mind. We haven't run this change.

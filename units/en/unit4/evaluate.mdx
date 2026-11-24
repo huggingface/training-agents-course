@@ -1,0 +1,71 @@
+# Evaluate against the baseline
+
+Evaluate the GRPO model with the [Unit 1 script](https://github.com/huggingface/training-agents-course/blob/main/scripts/unit1/evaluate.py), together with the base model in the same job, as [Unit 1 recommends](../unit1/evaluating-agents#habits-against-noise). As in Unit 3, the full agent runs with up to six turns, even though training only covered the first one.
+
+```bash
+hf jobs uv run \
+  --flavor l4x1 \
+  --timeout 1h \
+  -v hf://<you>/qwen3-1.7b-grpo:/models/grpo:ro \
+  scripts/unit1/evaluate.py \
+  --models Qwen/Qwen3-1.7B /models/grpo \
+  --tokenizer Qwen/Qwen3-1.7B \
+  --num-samples 3
+```
+
+As in Unit 2, the job reads your private model as a read-only volume and gets no token. The logs end with two `[eval] RESULT` lines, one per model, and a `[compare]` line with your model's score minus the base model's and its 95% interval ([Comparing two models in one job](../unit1/evaluating-agents#comparing-two-models-in-one-job)). If the interval stays above 0, your model is better than the base model by more than the noise.
+
+About 15 minutes per model on an L4 ($0.80 per hour), so roughly 30 minutes and $0.40 for the two.
+
+
+## Our results
+
+We evaluated our GRPO model in one job with the base model and our models from Units 2 and 3, on the 257 problems with three runs each.
+
+| Same job | Score | Gain over the base model, 95% interval | Problems better/worse/tied | Runs with a tool error | Recovered after a tool error |
+|---|---|---|---|---|---|
+| Qwen3-1.7B, no training | 0.480 | | | 395 of 771 (51%) | 28.1% |
+| SFT (Unit 2) | 0.719 | +0.239 [+0.194, +0.283] | 139/23/95 | 270 of 771 (35%) | 22.2% |
+| On-policy distillation, first turn (Unit 3) | 0.618 | +0.138 [+0.101, +0.175] | 106/34/117 | 296 of 771 (38%) | 28.0% |
+| **GRPO, first turn** | **0.639** | **+0.158 [+0.122, +0.196]** | **111/31/115** | **202 of 771 (26%)** | **12.9%** |
+
+<figure class="image text-center">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit4-paired-result.html" title="Paired result of Unit 4" width="100%" style="border: 0; height: 520px;" loading="lazy"></iframe>
+  <figcaption>The GRPO model and the base model in the same job: their scores, the gain with its 95% interval, and how many of the 257 problems got better, worse or stayed the same.</figcaption>
+</figure>
+
+GRPO raised the score from 0.480 to 0.639 with no teacher at all, only the tests, and the whole interval of the gain is above 0. With four models in `--models`, the job also prints a `[compare]` line for every other pair. This is the one for GRPO against distillation, which trained the same first turn with a teacher:
+
+```text
+[compare] /models/grpo - /models/distill: +0.0203 [-0.0017, +0.0424], share of draws above 0 0.970, problems better/worse/tied 47/29/181
+```
+
+GRPO scored 0.020 above distillation, but the interval includes 0, so on these problems the two methods are tied. The share of draws above 0 is 0.970, but the interval only clears 0 when more than 97.5% of them are. Both are below SFT, which learned from a much bigger teacher's complete traces. GRPO's `[compare]` line against SFT gives -0.080 [-0.117, -0.045].
+
+Across two training runs and three evaluations, the GRPO model scored 0.639 to 0.664, so the 0.639 here is at the low end. A model trained with the subprocess reward from [Reward hacking](./reward-hacking) scored about the same (0.640 and 0.637 in two evaluations), so the hole didn't raise the result.
+
+GRPO also left the model's math where it was. On GSM8K word problems, which the course never trains on, the base model scored 0.838 and the GRPO model 0.842 in one job, a difference of +0.004 [-0.010, +0.018], where SFT lost 0.042 ([Measure what you didn't train on](../unit1/evaluating-agents#measure-what-you-didnt-train-on) in Unit 1).
+
+The GRPO model hits a tool error in only 26% of its runs (202 of 771), against 51% for the base model. Its reward paid more for code that passed more tests in its first tool call, so it learned to write code that works on the first try. When it does hit an error, though, it recovers less often than the base model (12.9% against 28.1%, and 13.5% and 16.2% in our other two evaluations). The rate counts only the 202 runs with an error, so it moves by about 2.4 points by chance ([Unit 1](../unit1/evaluating-agents#noise-in-the-recovery-rate)), and a drop of 15 points is well beyond that. Recovery is still a [rough measure](../unit1/evaluating-agents#a-second-number-recovery), but the drop fits what the training rewarded, since the reward never looked past the first turn.
+
+## Starting from SFT
+
+We also ran the same GRPO script, with the same package versions, starting from our SFT model instead of the base model, and evaluated it in one job with the base model and the SFT model it started from:
+
+| Same job | Score | Gain over the base model, 95% interval | Problems better/worse/tied | Runs with a tool error | Recovered after a tool error |
+|---|---|---|---|---|---|
+| Qwen3-1.7B, no training | 0.465 | | | 405 of 771 (53%) | 25.7% |
+| SFT (Unit 2) | 0.713 | +0.247 [+0.201, +0.292] | 133/28/96 | 275 of 771 (36%) | 21.1% |
+| SFT, then GRPO on the first turn | 0.730 | +0.265 [+0.216, +0.315] | 135/29/93 | 262 of 771 (34%) | 21.4% |
+
+The line that answers the question compares the last two models:
+
+```text
+[compare] /models/sftgrpo - /models/sft: +0.0172 [-0.0093, +0.0444], share of draws above 0 0.893, problems better/worse/tied 55/36/166
+```
+
+GRPO on top of SFT scored 0.017 higher, with an interval that includes 0, so with this reward and 150 steps it didn't add anything measurable. A likely reason is the one from the [GRPO](./grpo) page. After SFT, the model solves many training problems in all eight attempts, and those groups give no signal. `frac_reward_zero_std` averaged about 0.56 in the first quarter of the steps and 0.67 in the last, against 0.42 and 0.55 in the run from the base model ([Hands-on](./hands-on)).
+
+## What's missing
+
+Both Unit 3 and this unit trained one turn and scored it in isolation, and both left the agent's ability to recover from errors at or below where it started. To train the whole loop, the model has to act in an environment during training, run its code, see the result and continue, with the reward computed at the end of the episode. That's what the next unit does.

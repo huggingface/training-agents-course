@@ -1,0 +1,51 @@
+# Reward functions
+
+In TRL, a reward function is a plain Python function. `GRPOTrainer` calls it with a batch of completions, plus any extra columns from your dataset, and expects one number per completion.
+
+Our reward runs the model's code in the coding environment from the Unit 1 hands-on, the small server that gives each run its own live Python session. The code below talks to it through `CodingEnv`, its Python client, which comes from OpenEnv, the library Unit 5 introduces. Three calls are enough for now. `reset()` opens a fresh Python session. `step(CodeAction(code=...))` runs some code in that session and returns an **observation** with the output and the `exit_code`, which is 0 when the code ran without an error. `.sync()` gives the blocking version of the client, so each call waits for its result. Unit 5 explains this interface in full.
+
+Here is the reward from this unit's script, [`scripts/unit4/train_grpo.py`](https://github.com/huggingface/training-agents-course/blob/main/scripts/unit4/train_grpo.py), slightly shortened:
+
+```python
+def score_in_env(code, tests, setup):
+    with CodingEnv(base_url=ENV_URL).sync() as env:
+        env.reset()                                # a fresh Python session
+        env.step(CodeAction(code=code))            # define the model's function
+        if setup:
+            env.step(CodeAction(code=setup))
+        passed = sum(env.step(CodeAction(code=test)).observation.exit_code == 0 for test in tests)
+    return passed / len(tests)
+
+
+def tests_reward(completions, test_list, test_setup_code, **kwargs):
+    rewards = []
+    for completion, tests, setup in zip(completions, test_list, test_setup_code):
+        code = first_tool_call_code(completion)
+        if code is None:
+            rewards.append(0.0)                    # no run_python call, no reward
+        else:
+            rewards.append(score_in_env(code, tests, setup))
+    return rewards
+```
+
+Some details of this code:
+
+- **Each completion is a string.** The script stores every prompt already rendered with the chat template, with the evaluation's tool and settings, so TRL passes each completion as the text the model wrote after it. With prompts as lists of messages, completions would be lists of messages too.
+- **`test_list` and `test_setup_code` are dataset columns.** TRL passes every column of the dataset to the reward function as a keyword argument, one value per completion. That's how the reward gets the tests of each problem.
+- **The reward reads the agent's format.** The model writes a `<tool_call>` with a `run_python` call, as it would when running as an agent. `first_tool_call_code` pulls the code out of the first one. If there's no tool call, the reward is 0. So the model is trained in the same format it's evaluated in.
+- **The code runs where the evaluation runs it.** The reward runs the code in the same coding environment the evaluation uses (the same app, restricted interpreter and allowed modules), with a fresh session for each completion. The script starts this environment inside the training job, so the run doesn't depend on a shared Space.
+
+The reward is the fraction of tests passed, so within a group an attempt that passes two of three tests still beats one that passes none. A lost session or a timeout scores 0 instead of stopping the run, and the full script scores a batch's completions in parallel.
+
+## Training a single turn
+
+<figure class="image text-center">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit4-single-turn.html" title="What Unit 4 trains" width="100%" style="border: 0; height: max(min(1150px, calc((338px - 100vw) * 4000)), min(1086px, calc((100vw - 337px) * 4000), calc((450px - 100vw) * 4000)), min(1035px, calc((100vw - 449px) * 4000), calc((680px - 100vw) * 4000)), min(644px, calc((100vw - 679px) * 4000)));" loading="lazy"></iframe>
+  <figcaption>What this unit trains, next to the agent it's evaluated as. Training stops after the first turn and scores its code afterwards. Evaluation runs the code and lets the agent keep going.</figcaption>
+</figure>
+
+The model never sees a tool result in training, so it learns to get the function right in its first tool call but not to recover from an error. Unit 3's hands-on trained the same single turn. The [evaluation page](./evaluate) shows the effect, and [Unit 5](../unit5/from-rewards-to-environments) trains whole episodes.
+
+## Combining rewards
+
+You can pass a list of reward functions, and TRL adds their scores, optionally with weights (`reward_weights` in `GRPOConfig`). A common pattern is a main reward for the task plus small rewards for format, for example a bonus for a well-formed tool call. We use a single reward here. A missing or broken tool call already gets 0, so the format is rewarded implicitly.

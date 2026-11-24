@@ -1,0 +1,63 @@
+# Reward hacking
+
+The model is trained to get a high reward. When the reward can be raised without doing the task, training can find that path, because nothing tells it the difference. This is called **reward hacking**.
+
+## A hole in our own reward
+
+The first version of this unit's reward didn't use the coding environment. It wrote the model's code and one test to a file, ran the file in a subprocess and counted the test as passed if the process exited with code 0.
+
+Now imagine the model writes this:
+
+```python
+import sys
+
+def reverse_words(s):
+    return "wrong"
+
+sys.exit(0)
+```
+
+The file stops at `sys.exit(0)` with exit code 0, before the test runs. That reward counted it as passed. Every test passed, the reward was 1.0, and the function was wrong. We checked it, and a file with this code followed by an MBPP test exits with code 0.
+
+A model sampling thousands of attempts can produce an early exit by accident, for example by copying a `sys.exit()` from a script-style answer. If those attempts get a full reward, GRPO makes them more likely, and the next batch has more of them.
+
+## How to spot it
+
+Reward hacking shows up as a gap between the reward and the real goal:
+
+- **The training reward goes up, the evaluation doesn't.** This is the main reason to evaluate with a different check than the training reward. Our evaluation runs the hidden tests as separate steps in the agent's session after the agent has finished, so nothing in the agent's code can skip them. If the model had learned the trick, the training reward would rise while the evaluation score stayed flat.
+- **The completions look strange.** Read samples from training, not just the curves. TRL can log them (`log_completions=True`) and send them to Trackio, where you can look through them.
+- **Something jumps.** A sudden rise in reward, or a sudden change in completion length, is worth a look.
+
+The model we trained with that first reward improved on the evaluation about as much as the one trained with the fixed reward below (the [evaluation page](./evaluate) has both scores), so the trick didn't explain its improvement. With more steps or a different model, training could still have found it.
+
+> [!WARNING]
+> **Model code can also read your tokens.** A subprocess inherits the environment of the process that starts it, so the model's code can read a token with `os.environ["HF_TOKEN"]`. Removing the variables isn't enough on Linux, where a process can read its parent's environment through `/proc`. A training job usually holds a token to upload the model at the end, and whatever the model's code reads can end up in the logs or in the completions the trainer saves. The fix below closes this too.
+
+## Closing the hole
+
+In both cases the model's code ran in a place that could affect the reward and see the job's secrets. The reward in the course script runs the code where the evaluation runs it, in the coding environment:
+
+- each attempt gets a fresh session, and the model's code is defined there first,
+- each test then runs as a separate step in that session, so nothing in the model's code can skip it,
+- the model's code runs in a restricted interpreter that refuses imports like `os` and `sys`,
+- each session runs in a process of its own, with no tokens in its environment.
+
+<figure class="image text-center">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit4-two-graders.html" title="Two graders, one answer" width="100%" style="border: 0; height: max(574px, min(932px, calc(939px - (100vw - 320px) * 0.28), calc((632px - 100vw) * 4000)), min(594px, calc(597px - (100vw - 632px) * 0.06), calc((100vw - 631px) * 4000), calc((1024px - 100vw) * 4000)));" loading="lazy"></iframe>
+  <figcaption>The wrong answer from above, scored by the first reward and by the environment reward. Step through to see the order in which each one runs the code and the tests.</figcaption>
+</figure>
+
+With this reward, the `sys.exit(0)` example scores 0, and so does code that tries to read `/proc`. Each session being its own process also means nothing one attempt defines can reach another attempt's score.
+
+The restricted interpreter is the first barrier, but it isn't a full security sandbox, and code can sometimes find a way out of a restricted Python interpreter. On HF Jobs, what keeps the token safe is the process underneath, so even code that got out of the interpreter would find no token. [Unit 5](../unit5/openenv#what-runs-the-code) explains these layers in more detail, and Units 5 and 6 cover sandboxes for when the model's code needs more freedom, such as real Python with pandas.
+
+<details>
+<summary>How the process underneath keeps the token safe</summary>
+
+The session's process is started with only a few basic environment variables, so its own environment has no token to read. On HF Jobs, where jobs run as root, it switches to the unprivileged user `nobody` before it runs any model code, so it can't read the environment or the memory of the training job's processes, which run as root, through `/proc`. And it's marked non-dumpable, so other sessions can't read its memory either.
+
+</details>
+
+> [!TIP]
+> When you write a reward that runs model code, check whether the code can change how it's scored and what it can read. If it can do more than the task needs, run it somewhere with less access, as we did with the coding environment.
