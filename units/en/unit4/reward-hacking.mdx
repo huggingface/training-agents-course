@@ -43,8 +43,8 @@ In both cases the model's code ran in a place that could affect the reward and s
 - the model's code runs in a restricted interpreter that refuses imports like `os` and `sys`,
 - each session runs in a process of its own, with no tokens in its environment.
 
-<figure class="image text-center">
-  <iframe src="https://training-agents-course-figures.static.hf.space/unit4-two-graders.html" title="Two graders, one answer" width="100%" style="border: 0; height: max(574px, min(932px, calc(939px - (100vw - 320px) * 0.28), calc((632px - 100vw) * 4000)), min(594px, calc(597px - (100vw - 632px) * 0.06), calc((100vw - 631px) * 4000), calc((1024px - 100vw) * 4000)));" loading="lazy"></iframe>
+<figure class="image text-center" style="container-type: inline-size;">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit4-two-graders.html" title="Two graders, one answer" width="100%" style="border: 0; height: max(594px, min(calc(1036px - 100cqw * 0.3), calc((588px - 100cqw) * 9999)));" loading="lazy"></iframe>
   <figcaption>The wrong answer from above, scored by the first reward and by the environment reward. Step through to see the order in which each one runs the code and the tests.</figcaption>
 </figure>
 

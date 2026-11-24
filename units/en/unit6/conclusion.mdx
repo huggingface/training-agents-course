@@ -31,8 +31,8 @@ The four MBPP models ran in one evaluation job, on the 257 test problems with 3 
 
 All rows come from one evaluation job ([Unit 5 evaluate page](../unit5/evaluate#our-results)), on the 61 eval tasks with 8 attempts each. The same model can score a few points differently in another job ([Unit 7](../unit7/certificate#why-the-base-model-runs-in-your-job)), so compare rows within one job. The two seeds of first-turn GRPO went in opposite directions ([Runs vary too](../unit5/evaluate#runs-vary-too)). Async GRPO gained 22.3 points [+15.8, +28.9] over the base model and 15.0 [+9.0, +21.3] over GRPO over episodes, but it trained on more tasks. Each method got a few short, untuned runs, so a longer or matched run could change the order.
 
-<figure class="image text-center">
-  <iframe src="https://training-agents-course-figures.static.hf.space/unit6-course-results.html" title="The whole course in one chart" width="100%" style="border: 0; height: max(min(962px, calc((332px - 100vw) * 4000)), min(924px, calc((100vw - 331px) * 4000), calc((392px - 100vw) * 4000)), min(884px, calc((100vw - 391px) * 4000), calc((512px - 100vw) * 4000)), min(844px, calc((100vw - 511px) * 4000), calc((644px - 100vw) * 4000)), min(712px, calc((100vw - 643px) * 4000)));" loading="lazy"></iframe>
+<figure class="image text-center" style="container-type: inline-size;">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit6-course-results.html" title="The whole course in one chart" width="100%" style="border: 0; height: max(718px, min(988px, calc((300px - 100cqw) * 9999)), min(calc(1029px - 100cqw * 0.3), calc((608px - 100cqw) * 9999)));" loading="lazy"></iframe>
   <figcaption>The two tables above as a chart, one panel per task, each with its own axis and each from one evaluation job. Switch between the score and recovery after a tool error.</figcaption>
 </figure>
 

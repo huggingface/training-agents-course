@@ -20,8 +20,8 @@ In the running example, each one is a concrete piece of code from the hands-on s
 
 We wrote this harness, so it's a **white box** where we see every prompt, tool call and token. Units 2 to 5 train through a white-box loop, ours or TRL's, and Unit 6 covers training through **black-box** agents like OpenCode, where the trainer only sees the calls they make to the model. The figure [Who drives the loop](../unit6/training-through-a-harness#two-loops-that-have-to-agree) in Unit 6 compares the two.
 
-<figure class="image text-center">
-  <iframe src="https://training-agents-course-figures.static.hf.space/unit1-white-black-box.html" title="White-box and black-box harnesses" width="100%" style="border: 0; height: max(410px, min(471px, calc(484px - (100vw - 320px) * 0.1), calc((1024px - 100vw) * 4000)));" loading="lazy"></iframe>
+<figure class="image text-center" style="container-type: inline-size;">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit1-white-black-box.html" title="White-box and black-box harnesses" width="100%" style="border: 0; height: 450px;" loading="lazy"></iframe>
   <figcaption>With our harness the trainer sees and controls every prompt, tool call and token. With a product harness like OpenCode it only sees the requests to the model, through a proxy, and the final result.</figcaption>
 </figure>
 

@@ -12,8 +12,8 @@ At a lab's scale the gap is larger. In the RL run behind [Reflection AI's Beam](
 
 Async RL puts generation and training on separate GPUs and keeps both busy. A vLLM server keeps generating attempts and puts the scored ones in a queue. The trainer takes what's in the queue, updates the weights and sends them to vLLM, and nobody waits for a whole batch.
 
-<figure class="image text-center">
-  <iframe src="https://training-agents-course-figures.static.hf.space/unit6-sync-async.html" title="Synchronous and asynchronous RL on the same timeline" width="100%" style="border: 0; height: max(min(637px, calc(646px - (100vw - 320px) * 0.36), calc((656px - 100vw) * 4000)), min(442px, calc(447px - (100vw - 656px) * 0.14), calc((100vw - 655px) * 4000), calc((1024px - 100vw) * 4000)), min(421px, calc((100vw - 1023px) * 4000), calc((1102px - 100vw) * 4000)), min(395px, calc((100vw - 1101px) * 4000), calc((1280px - 100vw) * 4000)), min(421px, calc((100vw - 1279px) * 4000), calc((1372px - 100vw) * 4000)), min(395px, calc((100vw - 1371px) * 4000)));" loading="lazy"></iframe>
+<figure class="image text-center" style="container-type: inline-size;">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit6-sync-async.html" title="Synchronous and asynchronous RL on the same timeline" width="100%" style="border: 0; height: max(calc(505px - 100cqw * 0.1), min(calc(1006px - 100cqw * 1.1), calc((344px - 100cqw) * 9999)), min(calc(710px - 100cqw * 0.3), calc((608px - 100cqw) * 9999)));" loading="lazy"></iframe>
   <figcaption>Synchronous and asynchronous RL on the same timeline, with the GPUs that sit idle marked on each side.</figcaption>
 </figure>
 
@@ -21,8 +21,8 @@ Labs report large gains from it. [GLM-5](https://huggingface.co/papers/2602.1576
 
 In TRL this is `AsyncGRPOTrainer`, stable since TRL 1.18.
 
-<figure class="image text-center">
-  <iframe src="https://training-agents-course-figures.static.hf.space/unit6-journey.html" title="One rollout through AsyncGRPOTrainer" width="100%" style="border: 0; height: max(min(912px, calc(945px - (100vw - 320px) * 1.5), calc((392px - 100vw) * 4000)), min(769px, calc(777px - (100vw - 392px) * 0.32), calc((100vw - 391px) * 4000), calc((720px - 100vw) * 4000)), min(415px, calc(437px - (100vw - 720px) * 0.14), calc((100vw - 719px) * 4000), calc((1024px - 100vw) * 4000)), min(615px, calc((100vw - 1023px) * 4000), calc((1038px - 100vw) * 4000)), min(415px, calc(427px - (100vw - 1038px) * 0.12), calc((100vw - 1037px) * 4000), calc((1280px - 100vw) * 4000)), min(615px, calc((100vw - 1279px) * 4000), calc((1308px - 100vw) * 4000)), min(415px, calc(417px - (100vw - 1308px) * 0.02), calc((100vw - 1307px) * 4000)));" loading="lazy"></iframe>
+<figure class="image text-center" style="container-type: inline-size;">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit6-journey.html" title="One rollout through AsyncGRPOTrainer" width="100%" style="border: 0; height: max(calc(576px - 100cqw * 0.2), min(calc(1279px - 100cqw * 1.4), calc((384px - 100cqw) * 9999)), min(calc(733px - 100cqw * 0.1), calc((688px - 100cqw) * 9999)));" loading="lazy"></iframe>
   <figcaption>One rollout through AsyncGRPOTrainer. The worker and vLLM generate and score it, the queue hands it to the trainer, and the trainer sends the new weights back to vLLM.</figcaption>
 </figure>
 
@@ -34,8 +34,8 @@ The trainer weights each token by the ratio between the probability the current 
 
 The slider below shows the trade-off, with each episode colored by the weights it started on.
 
-<figure class="image text-center">
-  <iframe src="https://training-agents-course-figures.static.hf.space/unit6-staleness.html" title="Stale episodes and max_staleness" width="100%" style="border: 0; height: max(min(620px, calc((344px - 100vw) * 4000)), min(559px, calc(567px - (100vw - 344px) * 0.22), calc((100vw - 343px) * 4000), calc((656px - 100vw) * 4000)), min(407px, calc(440px - (100vw - 656px) * 0.16), calc((100vw - 655px) * 4000), calc((1024px - 100vw) * 4000)), min(407px, calc((100vw - 1023px) * 4000), calc((1134px - 100vw) * 4000)), min(381px, calc((100vw - 1133px) * 4000), calc((1280px - 100vw) * 4000)), min(407px, calc((100vw - 1279px) * 4000), calc((1404px - 100vw) * 4000)), min(381px, calc((100vw - 1403px) * 4000)));" loading="lazy"></iframe>
+<figure class="image text-center" style="container-type: inline-size;">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit6-staleness.html" title="Stale episodes and max_staleness" width="100%" style="border: 0; height: max(calc(489px - 100cqw * 0.1), min(620px, calc((292px - 100cqw) * 9999)), min(calc(675px - 100cqw * 0.3), calc((608px - 100cqw) * 9999)));" loading="lazy"></iframe>
   <figcaption>A toy async run with 8 episodes per step. At 0, generation waits for every update and the trainer waits for the slowest episode, as in the synchronous run. Higher values let generation run ahead, at the cost of training on older episodes and dropping the ones over the limit. The figure counts episodes. TRL counts the same limit in tokens and still lets generation run one step ahead at 0, so some of it arrives too stale and is dropped.</figcaption>
 </figure>
 

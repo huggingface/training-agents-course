@@ -4,8 +4,8 @@
 
 An agent's tool runs code the model wrote, sampled at a temperature of 1.0 thousands of times from a model that's changing on purpose. If two rollouts shared a machine, one attempt's mess would change what the next one sees, so each rollout gets its own **sandbox**, an isolated place to run code.
 
-<figure class="image text-center">
-  <iframe src="https://training-agents-course-figures.static.hf.space/unit6-sandbox.html" title="One sandbox per rollout" width="100%" style="border: 0; height: max(min(680px, calc((408px - 100vw) * 4000)), min(610px, calc((100vw - 407px) * 4000), calc((462px - 100vw) * 4000)), min(556px, calc((100vw - 461px) * 4000), calc((564px - 100vw) * 4000)), min(502px, calc((100vw - 563px) * 4000), calc((684px - 100vw) * 4000)), min(338px, calc((100vw - 683px) * 4000)));" loading="lazy"></iframe>
+<figure class="image text-center" style="container-type: inline-size;">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit6-sandbox.html" title="One sandbox per rollout" width="100%" style="border: 0; height: max(336px, min(calc(942px - 100cqw * 0.8), calc((428px - 100cqw) * 9999)), min(calc(641px - 100cqw * 0.2), calc((652px - 100cqw) * 9999)));" loading="lazy"></iframe>
   <figcaption>What each rollout's sandbox holds, and what the sections below keep out of it.</figcaption>
 </figure>
 

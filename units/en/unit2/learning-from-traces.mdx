@@ -31,8 +31,8 @@ We ran the teacher four times on each of the 464 training problems, at temperatu
 
 Most of the kept traces are short. In 1,108 of them (80%) the teacher calls the tool only once before it answers, because MBPP problems are small (see [the running example](../unit1/introduction#the-running-example)). Here are three real traces from the dataset: a one-call trace, a two-call trace where the teacher defines the function and then checks it against the example test, and one of the rare traces where a call fails and the teacher fixes it.
 
-<figure class="image text-center">
-  <iframe src="https://training-agents-course-figures.static.hf.space/unit2-trace-viewer.html" title="Three traces from the dataset" width="100%" style="border: 0; height: max(min(1349px, calc(1399px - (100vw - 320px) * 1.5), calc((392px - 100vw) * 4000)), min(1181px, calc(1205px - (100vw - 392px) * 1.08), calc((100vw - 391px) * 4000), calc((536px - 100vw) * 4000)), min(930px, calc(953px - (100vw - 536px) * 0.32), calc((100vw - 535px) * 4000), calc((1024px - 100vw) * 4000)), min(817px, calc(828px - (100vw - 1024px) * 0.12), calc((100vw - 1023px) * 4000), calc((1280px - 100vw) * 4000)), min(855px, calc((100vw - 1279px) * 4000), calc((1292px - 100vw) * 4000)), min(817px, calc(824px - (100vw - 1292px) * 0.02), calc((100vw - 1291px) * 4000)));" loading="lazy"></iframe>
+<figure class="image text-center" style="container-type: inline-size;">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit2-trace-viewer.html" title="Three traces from the dataset" width="100%" style="border: 0; height: max(calc(1084px - 100cqw * 0.3), min(calc(1810px - 100cqw * 1.6), calc((332px - 100cqw) * 9999)), min(calc(1613px - 100cqw * 1.2), calc((484px - 100cqw) * 9999)));" loading="lazy"></iframe>
   <figcaption>Three traces from the course dataset, as the teacher wrote them. Pick a tab to see a one-call trace, a two-call trace and a trace with an error and its fix.</figcaption>
 </figure>
 

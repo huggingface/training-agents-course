@@ -34,8 +34,8 @@ A harness whose tool is called `write`, with a `filePath` argument, rejects this
 
 Training through one harness extends to several. The guide does it with TRL, OpenEnv and Harbor, and the agents run unmodified.
 
-<figure class="image text-center">
-  <iframe src="https://training-agents-course-figures.static.hf.space/unit6-multi-harness-setup.html" title="One model, four harnesses, one trainer" width="100%" style="border: 0; height: max(min(733px, calc((337px - 100vw) * 4000)), min(712px, calc((100vw - 336px) * 4000), calc((387px - 100vw) * 4000)), min(690px, calc((100vw - 386px) * 4000), calc((447px - 100vw) * 4000)), min(668px, calc((100vw - 446px) * 4000), calc((567px - 100vw) * 4000)), min(646px, calc((100vw - 566px) * 4000), calc((682px - 100vw) * 4000)), min(452px, calc((100vw - 681px) * 4000), calc((797px - 100vw) * 4000)), min(431px, calc((100vw - 796px) * 4000), calc((1024px - 100vw) * 4000)), min(452px, calc((100vw - 1023px) * 4000), calc((1114px - 100vw) * 4000)), min(431px, calc((100vw - 1113px) * 4000), calc((1280px - 100vw) * 4000)), min(452px, calc((100vw - 1279px) * 4000), calc((1384px - 100vw) * 4000)), min(431px, calc((100vw - 1383px) * 4000)));" loading="lazy"></iframe>
+<figure class="image text-center" style="container-type: inline-size;">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit6-multi-harness-setup.html" title="One model, four harnesses, one trainer" width="100%" style="border: 0; height: max(454px, min(calc(795px - 100cqw * 0.2), calc((648px - 100cqw) * 9999)));" loading="lazy"></iframe>
   <figcaption>The multi-harness setup of the FineEnvs guide. Every run calls the same vLLM model through the capture proxy, whichever harness it runs in, and the trainer learns from the traces of all four. Select a harness to see how it finds the proxy.</figcaption>
 </figure>
 
