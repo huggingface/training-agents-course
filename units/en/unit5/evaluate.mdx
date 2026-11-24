@@ -66,8 +66,8 @@ Two models evaluated on the same tasks don't need that much room. The script ave
 
 Both episodes runs beat the base model, by 7.4 and 5.9 points (a point is 0.01 of score, so +0.074 and +0.059), with intervals above 0. The two first-turn runs went in opposite directions, 7.2 points above the base model with seed 42 and 8.0 points below it with seed 43, and both intervals exclude 0. So the episodes model and the first-turn model tie with seed 42, an interval centered on 0, and the episodes model wins clearly with seed 43. About half the tasks are tied in every pair, most of them because both models fail every run.
 
-<figure class="image text-center">
-  <iframe src="https://training-agents-course-figures.static.hf.space/unit5-paired.html" title="Paired differences, task by task" width="100%" style="border: 0; height: max(min(686px, calc((344px - 100vw) * 4000)), min(628px, calc((100vw - 343px) * 4000), calc((428px - 100vw) * 4000)), min(587px, calc((100vw - 427px) * 4000), calc((500px - 100vw) * 4000)), min(529px, calc((100vw - 499px) * 4000), calc((573px - 100vw) * 4000)), min(549px, calc((100vw - 572px) * 4000), calc((620px - 100vw) * 4000)), min(508px, calc((100vw - 619px) * 4000)));" loading="lazy"></iframe>
+<figure class="image text-center" style="container-type: inline-size;">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit5-paired.html" title="Paired differences, task by task" width="100%" style="border: 0; height: max(550px, min(708px, calc((304px - 100cqw) * 9999)), min(calc(808px - 100cqw * 0.5), calc((460px - 100cqw) * 9999)));" loading="lazy"></iframe>
   <figcaption>Each bar is one of the 61 eval tasks, sorted by the difference between two models' mean reward on it, out of 8 runs each. Switch between the three pairs and the two seeds. Most tasks are tied at 0, and the average of all the bars is the paired difference in the table.</figcaption>
 </figure>
 

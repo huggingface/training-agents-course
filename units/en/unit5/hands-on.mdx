@@ -2,8 +2,8 @@
 
 In this exercise you train Qwen3.5-2B with GRPO in the data-analysis environment, using [`scripts/unit5/train_grpo_data.py`](https://github.com/huggingface/training-agents-course/blob/main/scripts/unit5/train_grpo_data.py). Everything runs in one HF Job. The server runs as root so that each session runs as its own user ([OpenEnv](./openenv#what-runs-the-code)).
 
-<figure class="image text-center">
-  <iframe src="https://training-agents-course-figures.static.hf.space/unit5-train-job.html" title="What the training job does" width="100%" style="border: 0; height: max(min(1061px, calc((330px - 100vw) * 4000)), min(1023px, calc((100vw - 329px) * 4000), calc((344px - 100vw) * 4000)), min(969px, calc((100vw - 343px) * 4000), calc((400px - 100vw) * 4000)), min(900px, calc((100vw - 399px) * 4000), calc((450px - 100vw) * 4000)), min(846px, calc((100vw - 449px) * 4000), calc((684px - 100vw) * 4000)), min(701px, calc((100vw - 683px) * 4000)));" loading="lazy"></iframe>
+<figure class="image text-center" style="container-type: inline-size;">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit5-train-job.html" title="What the training job does" width="100%" style="border: 0; height: max(calc(773px - 100cqw * 0.1), min(calc(1639px - 100cqw * 1.9), calc((364px - 100cqw) * 9999)), min(calc(973px - 100cqw * 0.2), calc((652px - 100cqw) * 9999)));" loading="lazy"></iframe>
   <figcaption>The job in order. The probe tries escapes such as reading the trainer's environment, opening a socket or writing outside its folder. eval_reward is easier to read than the training reward, which moves a lot from step to step.</figcaption>
 </figure>
 
@@ -52,8 +52,8 @@ Every 20 steps the job logs an `eval_reward`, the mean reward on the 32 held-out
 
 The script also logs how the episodes of each step ended: `episode/ended_submit` (the model called `submit_answer`), `episode/ended_text` (it replied without a tool call) and `episode/ended_out_of_turns` (it used all ten turns without answering). A run that explores the data and never answers gets 0, however good its analysis was, so these shares explain a good part of the reward.
 
-<figure class="image text-center">
-  <iframe src="https://training-agents-course-figures.static.hf.space/unit5-eval-reward.html" title="Reward during GRPO in the environment" width="100%" style="border: 0; height: max(min(564px, calc((392px - 100vw) * 4000)), min(523px, calc((100vw - 391px) * 4000), calc((500px - 100vw) * 4000)), min(483px, calc((100vw - 499px) * 4000), calc((573px - 100vw) * 4000)), min(513px, calc((100vw - 572px) * 4000), calc((764px - 100vw) * 4000)), min(493px, calc((100vw - 763px) * 4000)));" loading="lazy"></iframe>
+<figure class="image text-center" style="container-type: inline-size;">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit5-eval-reward.html" title="Reward during GRPO in the environment" width="100%" style="border: 0; height: max(514px, min(calc(697px - 100cqw * 0.4), calc((464px - 100cqw) * 9999)));" loading="lazy"></iframe>
   <figcaption>Our run of GRPO over episodes. The training reward of each step jumps between about 0.03 and 0.94, because each step sees 4 new tasks, and its 7-step average rises over the last ten steps. The second view shows how the episodes ended. The share that ends with submit_answer grows from 0.43 in the first ten steps to 0.66 in the last ten, and the share that runs out of turns falls from about half to about a third.</figcaption>
 </figure>
 

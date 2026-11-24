@@ -6,8 +6,8 @@ Training on every token would teach the model to predict the prompt and the tool
 
 So we compute the loss only on the assistant turns. The other tokens stay in the sequence as context, but they don't count in the loss. This **masking**, which you saw in [Anatomy of an agent trace](../unit1/anatomy-of-a-trace), gives each token a 1 if it counts and a 0 if it doesn't. Here is the mask on a real trace from our dataset, the two-call `reverse_words` trace from [Learning from traces](./learning-from-traces):
 
-<figure class="image text-center">
-  <iframe src="https://training-agents-course-figures.static.hf.space/unit2-loss-mask.html" title="The loss mask on a real trace" width="100%" style="border: 0; height: max(min(1702px, calc((344px - 100vw) * 4000)), min(1549px, calc(1576px - (100vw - 344px) * 1.2), calc((100vw - 343px) * 4000), calc((704px - 100vw) * 4000)), min(862px, calc(883px - (100vw - 704px) * 0.3), calc((100vw - 703px) * 4000), calc((1024px - 100vw) * 4000)), min(862px, calc(869px - (100vw - 1024px) * 0.32), calc((100vw - 1023px) * 4000), calc((1280px - 100vw) * 4000)), min(1146px, calc((100vw - 1279px) * 4000), calc((1292px - 100vw) * 4000)), min(862px, calc(895px - (100vw - 1292px) * 1.5), calc((100vw - 1291px) * 4000), calc((1340px - 100vw) * 4000)), min(805px, calc(813px - (100vw - 1340px) * 0.02), calc((100vw - 1339px) * 4000)));" loading="lazy"></iframe>
+<figure class="image text-center" style="container-type: inline-size;">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit2-loss-mask.html" title="The loss mask on a real trace" width="100%" style="border: 0; height: max(calc(1139px - 100cqw * 0.4), min(calc(2527px - 100cqw * 3), calc((348px - 100cqw) * 9999)), min(calc(1701px - 100cqw * 0.8), calc((668px - 100cqw) * 9999)));" loading="lazy"></iframe>
   <figcaption>A real trace from the course dataset, one block per message. Only what the teacher wrote in its turns counts in the loss: 96 of 438 tokens. Hover or tap a block to see its exact text, or turn the mask off to compare.</figcaption>
 </figure>
 

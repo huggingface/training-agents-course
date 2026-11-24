@@ -28,8 +28,8 @@ Each call's prompt usually extends the previous call with its reply and the new 
 
 Every sequence of a run gets the run's reward and the same advantage. Each extra sequence repeats the conversation so far as context, and runs with more trained tokens weigh more in the update. As TRL's harness example puts it, "Token retention does not guarantee equal rollout weighting or a suitable memory budget for every harness." In [The ultimate guide to multi-harness RL](https://huggingface.co/spaces/FineEnvs/multi-harness-rl), Claude Code rewrote its own history so often that each of its rollouts became about 8 training rows, against about 1 for the other harnesses. In the guide's single-seed multi-harness run with Qwen3.5-2B it got a quarter of the rollouts and produced 77% of the training rows and 35% of the trained tokens ([LFM2.5-2.6B runs](./multi-harness#what-it-changed-for-a-small-model)).
 
-<figure class="image text-center">
-  <iframe src="https://training-agents-course-figures.static.hf.space/unit6-capture-graph.html" title="From captured calls to trained tokens" width="100%" style="border: 0; height: max(585px, min(701px, calc((488px - 100vw) * 4000)), min(650px, calc((100vw - 487px) * 4000), calc((632px - 100vw) * 4000)), min(585px, calc((100vw - 631px) * 4000), calc((1024px - 100vw) * 4000)));" loading="lazy"></iframe>
+<figure class="image text-center" style="container-type: inline-size;">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit6-capture-graph.html" title="From captured calls to trained tokens" width="100%" style="border: 0; height: max(585px, min(755px, calc((288px - 100cqw) * 9999)), min(703px, calc((564px - 100cqw) * 9999)));" loading="lazy"></iframe>
   <figcaption>An example run of a coding agent like OpenCode, as the capture proxy records it. Click a call to see why it is trained or left out, and turn on the loss mask to count the tokens. The main calls use the token counts of a real rollout from the multi-harness RL guide, and the title call and the part after the compaction are illustrative.</figcaption>
 </figure>
 

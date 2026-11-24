@@ -111,8 +111,8 @@ Your model is evaluated on 101 data-analysis tasks written for the course and ne
 
 Each submission runs in a job of its own, and that job evaluates two models: the base model `Qwen/Qwen3.5-2B` and yours.
 
-<figure class="image text-center">
-  <iframe src="https://training-agents-course-figures.static.hf.space/unit7-submission-flow.html" title="How a submission is graded" width="100%" style="border: 0; height: max(min(1153px, calc((344px - 100vw) * 4000)), min(1117px, calc((100vw - 343px) * 4000), calc((362px - 100vw) * 4000)), min(1081px, calc((100vw - 361px) * 4000), calc((408px - 100vw) * 4000)), min(1045px, calc((100vw - 407px) * 4000), calc((428px - 100vw) * 4000)), min(1009px, calc((100vw - 427px) * 4000), calc((460px - 100vw) * 4000)), min(973px, calc((100vw - 459px) * 4000), calc((572px - 100vw) * 4000)), min(937px, calc((100vw - 571px) * 4000), calc((602px - 100vw) * 4000)), min(849px, calc((100vw - 601px) * 4000), calc((686px - 100vw) * 4000)), min(813px, calc((100vw - 685px) * 4000), calc((794px - 100vw) * 4000)), min(777px, calc((100vw - 793px) * 4000), calc((1024px - 100vw) * 4000)), min(831px, calc((100vw - 1023px) * 4000), calc((1280px - 100vw) * 4000)), min(849px, calc((100vw - 1279px) * 4000), calc((1292px - 100vw) * 4000)), min(831px, calc((100vw - 1291px) * 4000)));" loading="lazy"></iframe>
+<figure class="image text-center" style="container-type: inline-size;">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit7-submission-flow.html" title="How a submission is graded" width="100%" style="border: 0; height: max(calc(1031px - 100cqw * 0.3), min(calc(1749px - 100cqw * 1.9), calc((352px - 100cqw) * 9999)), min(calc(1286px - 100cqw * 0.6), calc((572px - 100cqw) * 9999)));" loading="lazy"></iframe>
   <figcaption>From your repo to the certificate. The job holds no token and runs both models on the same hidden tasks, environment server and sandbox.</figcaption>
 </figure>
 
@@ -135,8 +135,8 @@ We checked the rule on the hidden tasks before opening the certificate, with the
 
 The base model's own score moves from one job to the next: on the same 61 public tasks it scored 0.174, 0.191 and 0.217 in three of our jobs, a spread larger than the minimum gain. Running both models in one job gives them the same conditions and compares each task with itself, as [Unit 4](../unit4/certificate#why-the-base-model-runs-in-your-job) explains.
 
-<figure class="image text-center">
-  <iframe src="https://training-agents-course-figures.static.hf.space/unit7-why-paired.html" title="Why the base model runs in your job" width="100%" style="border: 0; height: max(min(599px, calc((380px - 100vw) * 4000)), min(562px, calc((100vw - 379px) * 4000), calc((608px - 100vw) * 4000)), min(313px, calc((100vw - 607px) * 4000), calc((812px - 100vw) * 4000)), min(276px, calc((100vw - 811px) * 4000), calc((1024px - 100vw) * 4000)), min(313px, calc((100vw - 1023px) * 4000), calc((1130px - 100vw) * 4000)), min(276px, calc((100vw - 1129px) * 4000), calc((1280px - 100vw) * 4000)), min(313px, calc((100vw - 1279px) * 4000), calc((1400px - 100vw) * 4000)), min(276px, calc((100vw - 1399px) * 4000)));" loading="lazy"></iframe>
+<figure class="image text-center" style="container-type: inline-size;">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit7-why-paired.html" title="Why the base model runs in your job" width="100%" style="border: 0; height: max(calc(377px - 100cqw * 0.1), min(calc(664px - 100cqw * 0.2), calc((572px - 100cqw) * 9999)));" loading="lazy"></iframe>
   <figcaption>Left, the base model's score on the 61 public tasks in three of our jobs. Right, the hidden-task gains of the two Unit 5 runs over episodes, with their 95% intervals, on the same scale.</figcaption>
 </figure>
 
