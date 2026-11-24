@@ -7,6 +7,7 @@ Run with: python -m pytest tests/
 """
 
 import ast
+import re
 from pathlib import Path
 
 import pytest
@@ -118,13 +119,13 @@ def test_data_scripts_match_their_harness():
 
 
 def test_data_env_block_is_the_same_everywhere():
-    # Training and evaluation start the same server, at the same commit, and talk to it the same way.
+    # Training and evaluation start the same server, at the same version, and talk to it the same way.
     if not DATA_HARNESS.exists():
         pytest.skip("no data-analysis harness in this checkout")
     pin = module_constant(DATA_HARNESS, "DATA_ANALYSIS_ENV")
     assert "@git+" not in pin and "/OpenEnv@" in pin and "#subdirectory=envs/data_analysis_env" in pin
-    sha = pin.split("/OpenEnv@")[1].split("#")[0]
-    assert len(sha) == 40, "pin the environment to a full commit sha"
+    version = pin.split("/OpenEnv@")[1].split("#")[0]
+    assert re.fullmatch(r"v\d+\.\d+\.\d+", version), "pin the environment to an OpenEnv release tag, like v0.15.0"
     for path in [DATA_HARNESS, *existing(DATA_TRAINERS)]:
         assert f'#     "{pin}",' in path.read_text(), f"{path.name}: the dependency must be the pinned environment"
         for name in DATA_SHARED:
@@ -147,7 +148,7 @@ def test_eval_verified_selection_is_the_same_everywhere():
     if not DATA_HARNESS.exists():
         pytest.skip("no data-analysis harness in this checkout")
     revision = module_constant(DATA_HARNESS, "DATASET_REVISION")
-    assert len(revision) == 40, "pin the dataset to a full commit sha"
+    assert re.fullmatch(r"v\d+\.\d+", revision), "pin the dataset to a version tag, like v1.1"
     for path in existing(DATASET_REVISION_USERS):
         assert module_constant(path, "DATASET_REVISION") == revision, path.name
     for path in existing(EVAL_VERIFIED_USERS):
