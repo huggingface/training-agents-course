@@ -33,8 +33,8 @@ We evaluated our distilled model in one job with the base model and our SFT mode
 | **Qwen3-1.7B after on-policy distillation** | **0.618** | **+0.138 [+0.101, +0.175]** | **106/34/117** | **296 of 771 (38%)** | **28.0%** |
 
 Distillation raised the score from 0.480 to 0.618, a clear gain from training one turn, with the whole interval above 0. The teacher, Qwen3-8B, scored 0.790 in another job, with one run per problem. Over all our evaluations, from three training runs of the course script, the distilled model scored between 0.610 and 0.639, counting the matched control below.
-<figure class="image text-center">
-  <iframe src="https://training-agents-course-figures.static.hf.space/unit3-paired-result.html" title="Paired result of Unit 3" width="100%" style="border: 0; height: 520px;" loading="lazy"></iframe>
+<figure class="image text-center" style="container-type: inline-size;">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit3-paired-result.html" title="Paired result of Unit 3" width="100%" style="border: 0; height: max(497px, min(calc(466px + 100cqw * 0.2), calc((568px - 100cqw) * 9999)));" loading="lazy"></iframe>
   <figcaption>The first-turn distilled model and the base model in the same job: their scores, the gain with its 95% interval, and how many of the 257 problems got better, worse or stayed the same.</figcaption>
 </figure>
 
