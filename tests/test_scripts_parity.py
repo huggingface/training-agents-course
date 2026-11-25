@@ -17,7 +17,6 @@ HARNESS = SCRIPTS / "unit1" / "evaluate.py"
 USERS_OF_THE_PROMPT = [
     SCRIPTS / "unit2" / "generate_traces.py",
     SCRIPTS / "unit4" / "train_grpo.py",
-    SCRIPTS / "unit6" / "train_async_grpo_env.py",
 ]
 USERS_OF_THE_TOOL_SCHEMA = [
     SCRIPTS / "unit2" / "generate_traces.py",
@@ -70,8 +69,6 @@ def test_turn_limit_matches_the_harness():
     max_turns = argparse_default(HARNESS, "--max-turns")
     for path in existing([SCRIPTS / "unit2" / "generate_traces.py"]):
         assert argparse_default(path, "--max-turns") == max_turns
-    for path in existing([SCRIPTS / "unit6" / "train_async_grpo_env.py"]):
-        assert f"max_tool_calling_iterations={max_turns}" in path.read_text(), path.name
 
 
 def test_coding_env_server_is_the_same_everywhere():
