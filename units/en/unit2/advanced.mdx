@@ -4,7 +4,7 @@ This page is optional. It covers details that matter once you build your own tra
 
 ## SFT before RL
 
-SFT is often the first step of a longer recipe. The model learns the format and the basic behavior from traces, and then reinforcement learning improves it from a score on its own attempts. Unit 4 tries this with the SFT model from this unit, and GRPO on top of it gives a gain too small to tell apart from noise ([Starting from SFT](../unit4/evaluate#starting-from-sft)). Once the model solves most training problems in every attempt, those groups give RL no signal, so on a task this easy SFT already takes most of the gain.
+SFT is often the first step of a longer recipe. The model learns the format and the basic behavior from traces, and then reinforcement learning improves it from a score on its own attempts. Unit 4 tries this with the SFT model from this unit, and GRPO on top of it gives a gain too small to tell apart from noise ([Starting from SFT](../unit4/evaluate#starting-from-sft)). Once the model solves most training problems in every attempt, all its attempts on a problem get the same reward and give RL no signal, so on a task this easy SFT already takes most of the gain.
 
 ## LoRA
 
