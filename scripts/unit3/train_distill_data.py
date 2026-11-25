@@ -851,7 +851,7 @@ def parse_args(argv=None) -> argparse.Namespace:
     p.add_argument("--model", default="Qwen/Qwen3.5-2B")
     p.add_argument("--teacher", default="Qwen/Qwen3.5-9B", help="Must share the student's tokenizer: it scores the student's exact tokens.")
     p.add_argument("--first-turn", action="store_true", help="Distill the first turn only (no tool runs) instead of whole episodes.")
-    p.add_argument("--max-steps", type=int, default=40)
+    p.add_argument("--max-steps", type=int, default=28, help="The course's runs trained 28 steps of 32 tasks, about one pass over the training split.")
     p.add_argument("--prompts-per-step", type=int, default=32, help="Tasks per step, one episode (or first turn) each. More steps than the split has tasks start another pass over it.")
     p.add_argument("--per-device-train-batch-size", type=int, default=4, help="Episodes per forward pass (up to 8k tokens each). The same for both rollouts.")
     p.add_argument("--learning-rate", type=float, default=2e-6)
