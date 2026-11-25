@@ -6,7 +6,7 @@
 
 A **pretrained** model has read a huge amount of text and learned to predict the next token. It can continue any text, but it doesn't follow instructions or use tools reliably. **Post-training** is every training stage that comes after pretraining and turns that model into one that does. The three main methods are **supervised fine-tuning**, **distillation** and **reinforcement learning**, and this course covers each of them.
 
-These methods aren't a fixed recipe. Real models combine them in different ways: some go through several rounds of supervised fine-tuning and reinforcement learning, small models are often distilled from bigger ones, and some labs train separate expert models and then merge them into one. This course teaches the methods one at a time, in the order that makes each one easiest to understand, not in the order a lab has to follow.
+These methods aren't a fixed recipe. Real models combine them in different ways: some go through several rounds of supervised fine-tuning and reinforcement learning, small models are often distilled from bigger ones, and some labs train separate expert models and then merge them into one. This course teaches the methods one at a time, in the order that makes each one easiest to understand. Labs combine them in whatever order suits their model.
 
 If you've followed the [LLM Course](https://huggingface.co/learn/llm-course), you've already post-trained a model on single answers. A prompt goes in, a response comes out, and training makes good responses more likely.
 
@@ -60,8 +60,8 @@ Running the agent once on a task, from the task to the final answer, is called a
 
 The figure below maps the terms onto the example above: who writes each step, where the trajectory ends and when the reward arrives.
 
-<figure class="image text-center">
-  <iframe src="https://training-agents-course-figures.static.hf.space/unit1-trajectory.html" title="One rollout, turn by turn" width="100%" style="border: 0; height: max(min(752px, calc(787px - (100vw - 320px) * 0.76), calc((440px - 100vw) * 4000)), min(642px, calc(654px - (100vw - 440px) * 0.22), calc((100vw - 439px) * 4000), calc((1024px - 100vw) * 4000)), min(562px, calc(581px - (100vw - 1024px) * 0.22), calc((100vw - 1023px) * 4000), calc((1280px - 100vw) * 4000)), min(562px, calc(578px - (100vw - 1280px) * 0.04), calc((100vw - 1279px) * 4000)));" loading="lazy"></iframe>
+<figure class="image text-center" style="container-type: inline-size;">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit1-trajectory.html" title="One rollout, turn by turn" width="100%" style="border: 0; height: max(calc(709px - 100cqw * 0.2), min(calc(1096px - 100cqw * 1.15), calc((372px - 100cqw) * 9999)));" loading="lazy"></iframe>
   <figcaption>The task, every model message and every tool result form the trajectory. The reward comes only after the last turn.</figcaption>
 </figure>
 
