@@ -7,7 +7,7 @@ In this unit you learned:
 - **Off-policy** distillation trains on text the teacher wrote, **on-policy** distillation on text the student wrote. On-policy costs more but lets the student learn from its own text, mistakes included. With an environment, that covers whole episodes, tool errors included.
 - Distilling token by token needs a teacher with the **same tokenizer** that runs during training.
 - On-policy distillation of the first turn raised our agent's score from 0.480 to 0.618 in one job, a gain of 0.138 with a 95% interval far above 0, and its recovery from errors stayed at the base model's level.
-- Distilling whole episodes in the coding environment tied with the first turn on MBPP, at more than five times the cost.
+- Distilling whole episodes in the coding environment tied with the first turn on MBPP, at more than five times the cost. On the data-analysis task, where the agent explores before it answers, whole episodes beat the first turn with all three seeds.
 - A matched off-policy run, SFT on the same teacher's first turns, reached about the same score but broke the later turns. The agent kept repeating its first tool call, and its recovery fell to 3.8%.
 
 The student learns to write what Qwen3-8B would write, so it is unlikely to get better than Qwen3-8B at the task. To go past the teacher, or to train without one, the model needs a different signal, a check of whether its own attempt worked. That's reinforcement learning, the topic of the next unit.
