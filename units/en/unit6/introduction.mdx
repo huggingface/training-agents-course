@@ -15,7 +15,7 @@ In this unit you'll learn:
 - **How to train through a real agent harness**, like OpenCode, instead of a training loop that imitates it.
 - **What training with several harnesses at once adds**, from published results.
 
-A note on words. In Unit 1, the **scaffolding** was what the model works from (the system prompt, the tool descriptions, the answer format) and the **harness** was the loop that runs it. Products like OpenCode, Claude Code or Codex come with both, so in this unit "a product's harness" means the whole agent around the model, its loop and its scaffolding together.
+A note on words. In Unit 1, the **scaffolding** was what the model works from (the system prompt, the tool descriptions, the answer format) and the **harness** was the loop that runs it. Products like Claude Code, Codex, OpenCode or Pi come with both, so in this unit "a product's harness" means the whole agent around the model, its loop and its scaffolding together.
 
 In the hands-on exercise you'll train the Unit 5 agent again with TRL's `AsyncGRPOTrainer` and compare it with the synchronous run. It needs two GPUs, and in our run training took about 35 minutes, around $7 on two H200s.
 
