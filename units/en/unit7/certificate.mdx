@@ -96,7 +96,7 @@ If more than 4 runs of your model score 0 this way, the model fails, whatever it
 
 - **Two evaluations per 24 hours**, counted over a rolling day. A submission rejected by the checks, before any evaluation starts, doesn't count. Neither does one we couldn't evaluate because of a problem on our side (we try its job 3 times first). One whose evaluation ran counts, whatever the result.
 - **One submission in flight at a time.**
-- **Each commit is evaluated once.** To try again, push a new version.
+- **Each commit is evaluated once, and so are its weights.** A new commit with the same weights, such as one that only changes the README, isn't evaluated again. To try again, push a new version of the model with new weights.
 - **The gain you report.** You paste the `[compare]` line of your own evaluation on the public tasks, your model minus `Qwen/Qwen3.5-2B` in the same job, and we evaluate models that gain at least 0.03 there ([How to submit](#how-to-submit)).
 
 After you pass, you can keep submitting better models within the same limits.
@@ -112,7 +112,7 @@ Your model is evaluated on 101 data-analysis tasks written for the course and ne
 Each submission runs in a job of its own, and that job evaluates two models: the base model `Qwen/Qwen3.5-2B` and yours.
 
 <figure class="image text-center" style="container-type: inline-size;">
-  <iframe src="https://training-agents-course-figures.static.hf.space/unit7-submission-flow.html" title="How a submission is graded" width="100%" style="border: 0; height: max(calc(1031px - 100cqw * 0.3), min(calc(1749px - 100cqw * 1.9), calc((352px - 100cqw) * 9999)), min(calc(1286px - 100cqw * 0.6), calc((572px - 100cqw) * 9999)));" loading="lazy"></iframe>
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit7-submission-flow.html" title="How a submission is graded" width="100%" style="border: 0; height: max(calc(1079px - 100cqw * 0.35), min(calc(1553px - 100cqw * 1.25), calc((396px - 100cqw) * 9999)), min(calc(1128px - 100cqw * 0.3), calc((572px - 100cqw) * 9999)));" loading="lazy"></iframe>
   <figcaption>From your repo to the certificate. The job holds no token and runs both models on the same hidden tasks, environment server and sandbox.</figcaption>
 </figure>
 
