@@ -72,7 +72,7 @@ Another evaluation, in a job without the base model, gave 20.0% (260 of 771). Ov
 
 The SFT model makes errors less often, but when it does, it fixes them less often than the model it started from. This is what you'd expect from the traces it learned from. Only 4.7% of them had a tool error, so the student saw almost no examples of reading an error and trying again. At evaluation it meets them much more often.
 
-Part of the drop can also come from which runs are counted. The SFT model's errors tend to fall on harder problems, where fixing them is harder too ([Unit 1](../unit1/evaluating-agents#a-second-number-recovery) explains this). And in Jobs 4 and 5 the gap alone, 5 to 6 points, is within the noise of one comparison. What makes it convincing is that it pointed the same way in all five jobs.
+Part of the drop can also come from which runs are counted. The SFT model's errors tend to fall on harder problems, where fixing them is harder too ([Unit 1](../unit1/evaluating-agents#a-second-number-recovery) explains this). And in Jobs 4 and 5 the gap alone, 5.9 and 4.6 points, is within the noise of one comparison. What makes it convincing is that it pointed the same way in all five jobs.
 
 <figure class="image text-center">
   <iframe src="https://training-agents-course-figures.static.hf.space/unit2-errors-train-vs-eval.html" title="Tool errors in training and at evaluation" width="100%" style="border: 0; height: max(min(546px, calc(611px - (100vw - 320px) * 0.18), calc((1024px - 100vw) * 4000)), min(522px, calc(524px - (100vw - 1024px) * 0.16), calc((100vw - 1023px) * 4000), calc((1280px - 100vw) * 4000)), min(522px, calc(536px - (100vw - 1280px) * 0.04), calc((100vw - 1279px) * 4000)));" loading="lazy"></iframe>
