@@ -34,7 +34,7 @@ Every exercise is a script that runs on [Hugging Face Jobs](https://huggingface.
 - `units/en/`: course pages (`.mdx`) and `_toctree.yml`
 - `scripts/unitN/`: the scripts each hands-on runs on HF Jobs, with pinned versions
 - `tests/`: checks that the copies of shared code in the scripts stay identical
-- `.github/workflows/`: documentation build with [doc-builder](https://github.com/huggingface/doc-builder)
+- `.github/workflows/`: documentation build with [doc-builder](https://github.com/huggingface/doc-builder), and the tests on every pull request
 
 ## Preview locally
 

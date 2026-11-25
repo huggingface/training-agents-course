@@ -20,8 +20,8 @@ Compared with the loop you saw in [Unit 1](../unit1/vocabulary#how-the-terms-fit
 
 Now the student trains on the kind of text it actually produces, mistakes included, and the teacher says at each position what it would have done there. If the student makes a mistake early, the teacher scores the rest of the attempt given that mistake, so the student also learns how to continue from its own text. The "policy" in the name is the model being trained. On-policy means the data comes from the current version of that model.
 
-<figure class="image text-center">
-  <iframe src="https://training-agents-course-figures.static.hf.space/unit3-teacher-grades-tokens.html" title="The teacher grades the student's tokens" width="100%" style="border: 0; height: max(min(932px, calc((324px - 100vw) * 4000)), min(calc(851px - (100vw - 324px) * 0.485), calc((100vw - 323px) * 4000), calc((358px - 100vw) * 4000)), min(calc(752px - (100vw - 358px) * 0.245), calc((100vw - 357px) * 4000), calc((502px - 100vw) * 4000)), min(706px, calc((100vw - 501px) * 4000), calc((534px - 100vw) * 4000)), min(618px, calc((100vw - 533px) * 4000), calc((642px - 100vw) * 4000)), min(564px, calc((100vw - 641px) * 4000)));" loading="lazy"></iframe>
+<figure class="image text-center" style="container-type: inline-size;">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit3-teacher-grades-tokens.html" title="The teacher grades the student's tokens" width="100%" style="border: 0; height: max(423px, min(calc(861px - 100cqw), calc((324px - 100cqw) * 9999)), min(484px, calc((500px - 100cqw) * 9999)));" loading="lazy"></iframe>
   <figcaption>The student, Qwen3-1.7B, writes its own attempt and the teacher, Qwen3-8B, gives a probability to every token in it. Almost every token gets a high probability, but the 1 in [::1] gets 2% because the teacher expects -1. On-policy distillation corrects the student at that exact token, while SFT only sees text the teacher wrote. A button switches to a whole episode, where the tool result is masked context between the scored turns. The numbers are illustrative.</figcaption>
 </figure>
 
