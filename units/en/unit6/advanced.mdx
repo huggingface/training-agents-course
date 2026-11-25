@@ -42,7 +42,7 @@ Besides the **auxiliary** and **discarded** calls of [training through a harness
 
 With the default settings and no judge, only findings rated `high` are blocked, and `medium` ones, `/proc/1/environ` among them, only show up in the log. Start with `--log-only` to see what it would block, then lower `--block-severity` to `medium` or add a judge.
 
-You can add your own checks as a plugin shared on the Hub, for example a rule that blocks reading a task's `task.toml`, which can hold its answer. [Harness adapters at scale](https://huggingface.co/blog/harness-hub/harness-adapters-at-scale) used [one](https://huggingface.co/harness-hub/qwen-safeagents-plugin) during RL training.
+You can add your own checks as a plugin shared on the Hub, for example a rule that blocks reading a task's `task.toml`, which can hold its answer. [Harness adapters at scale](https://huggingface.co/blog/harness-adapters-at-scale) used [one](https://huggingface.co/harness-hub/qwen-safeagents-plugin) during RL training.
 
 ## Packing episodes as a tree
 

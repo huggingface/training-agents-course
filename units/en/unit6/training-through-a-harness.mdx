@@ -2,7 +2,7 @@
 
 ## Two loops that have to agree
 
-In Unit 5, TRL's loop ran the agent during training and our evaluation script ran it during evaluation, and the scripts check that both give the model the same tools, prompt and turn limit ([What a mismatch costs](../unit5/from-rewards-to-environments#what-a-mismatch-costs)). A real coding agent like [OpenCode](https://opencode.ai), Claude Code or Codex has its own loop, a long system prompt, a dozen tools, retries and context management, and a copy of it inside the trainer would drift as soon as the product changed.
+In Unit 5, TRL's loop ran the agent during training and our evaluation script ran it during evaluation, and the scripts check that both give the model the same tools, prompt and turn limit ([What a mismatch costs](../unit5/from-rewards-to-environments#what-a-mismatch-costs)). A real coding agent like Claude Code, Codex, [OpenCode](https://opencode.ai) or Pi has its own loop, a long system prompt, a dozen tools, retries and context management, and a copy of it inside the trainer would drift as soon as the product changed.
 
 In Unit 5 the trainer ran the loop, a **white box** setup where every message, token ID and log-probability is already in its hands. A product like OpenCode is a **black box** that runs its own loop, and the trainer only sees the requests it sends to the model. The figure below steps through one run both ways.
 

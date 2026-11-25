@@ -43,7 +43,7 @@ from trl import SFTConfig, SFTTrainer
 from trl.chat_template_utils import get_training_chat_template
 
 SMOLDATAENVS = "FineEnvs/SmolDataEnvs"
-SMOLDATAENVS_REVISION = "6c439f075cf550793b1bfd7b887a41e51f3b23ab"  # the revision the course environment uses
+SMOLDATAENVS_REVISION = "v1.1"  # the version every course script reads its tasks from
 SECRET_PATTERN = re.compile(
     rb"hf_[A-Za-z0-9]{30,}|sk-[A-Za-z0-9_-]{20,}|ghp_[A-Za-z0-9]{30,}|AKIA[A-Z0-9]{16}|-----BEGIN [A-Z ]*PRIVATE KEY"
 )
