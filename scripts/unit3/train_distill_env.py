@@ -1,7 +1,6 @@
 # /// script
 # dependencies = [
-#     # TODO(trl release): replace with trl==<version>
-#     "trl[vllm] @ git+https://github.com/huggingface/trl@99d1d07c42cad111e2f0c2979ca24e6631e65876",
+#     "trl[vllm]==1.19.0",
 #     "vllm==0.29.0",
 #     "transformers==5.23.0",
 #     "datasets==5.2.0",
