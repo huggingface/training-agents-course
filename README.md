@@ -9,8 +9,10 @@ The Training Agents course teaches how language models are post-trained (supervi
 
 Every exercise is a script that runs on [Hugging Face Jobs](https://huggingface.co/docs/hub/jobs), so you don't need a GPU of your own. Doing all of them, with their evaluations, costs about $21 to $22.50.
 
-- **Read the course:** [hf.co/learn/training-agents-course](https://huggingface.co/learn/training-agents-course) <!-- TODO: check the link once the course is published -->
+- **Read the course:** [hf.co/learn/training-agents-course](https://huggingface.co/learn/training-agents-course)
 - **Sign up:** follow the [course organization](https://huggingface.co/training-agents-course) on the Hub
+
+Units 0 to 2 are out now, Units 3 to 7 are coming soon.
 
 | Unit | Topic | Description |
 | ---- | ----- | ----------- |
