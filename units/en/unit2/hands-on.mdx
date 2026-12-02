@@ -42,7 +42,7 @@ hf jobs uv run \
   --trackio-space-id <you>/training-agents-course-trackio
 ```
 
-`--trackio-space-id` sends the training curves to a Trackio Space in your account. If the Space doesn't exist yet, the script creates it private, like the model repo (see [Trackio](../unit0/onboarding#trackio-where-training-curves-live) in Unit 0). Open it on the Hub to watch the loss while the job runs. At the end of training the logs show a warning that Trackio could not freeze the Space. You can ignore it. The automatic frozen copy of the dashboard is public by default, so it's skipped. [Unit 7](../unit7/conclusion) shows how to make one yourself when you want to share your curves.
+`--trackio-space-id` sends the training curves to a Trackio Space in your account. If the Space doesn't exist yet, the script creates it private, like the model repo (see [Trackio](../unit0/onboarding#trackio-where-training-curves-live) in Unit 0). Open it on the Hub to watch the loss while the job runs. At the end of training the logs show a warning that Trackio could not freeze the Space. You can ignore it. The automatic frozen copy of the dashboard is public by default, so it's skipped. Unit 7 shows how to make one yourself when you want to share your curves.
 
 
 It takes about 12 minutes on an A100 (`a100-large`, $2.50 per hour), so around $0.50. Training itself is about 5 minutes. The rest is installing packages and downloading the model.
