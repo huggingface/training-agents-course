@@ -18,7 +18,7 @@ In the running example, each one is a concrete piece of code from the hands-on s
 - the harness is the `solve_one` function in [`scripts/unit1/evaluate.py`](https://github.com/huggingface/training-agents-course/blob/main/scripts/unit1/evaluate.py), about 50 lines of Python that call the model, pass its `run_python` calls to the environment, append the output and repeat, up to six times,
 - the environment is the coding environment server, which gives each rollout its own live Python session, executes the code and runs the problem's tests at the end.
 
-We wrote this harness, so it's a **white box** where we see every prompt, tool call and token. Units 2 to 5 train through a white-box loop, ours or TRL's, and Unit 6 covers training through **black-box** agents like OpenCode, where the trainer only sees the calls they make to the model. The figure [Who drives the loop](../unit6/training-through-a-harness#two-loops-that-have-to-agree) in Unit 6 compares the two.
+We wrote this harness, so it's a **white box** where we see every prompt, tool call and token. Units 2 to 5 train through a white-box loop, ours or TRL's, and Unit 6 covers training through **black-box** agents like OpenCode, where the trainer only sees the calls they make to the model. A figure in Unit 6 compares the two.
 
 <figure class="image text-center" style="container-type: inline-size;">
   <iframe src="https://training-agents-course-figures.static.hf.space/unit1-white-black-box.html" title="White-box and black-box harnesses" width="100%" style="border: 0; height: 450px;" loading="lazy"></iframe>
