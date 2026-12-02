@@ -2,7 +2,7 @@
 
 A trace has text from three sources: the prompt, which we wrote, the tool results, which the environment produced, and the assistant turns, which the model wrote. Only the last kind is something we want the model to learn to write.
 
-Training on every token would teach the model to predict the prompt and the tool output, which are given at inference time, and spend most of the training on text the model never writes. In our dataset about a third of the tokens are the teacher's own (34% of all the tokens, counted as TRL renders the traces), and in agent traces with long prompts or long tool outputs the share is much smaller, 4 to 8% in the [OpenCode example](../unit6/training-through-a-harness#optional-sft-on-a-black-box-agents-traces).
+Training on every token would teach the model to predict the prompt and the tool output, which are given at inference time, and spend most of the training on text the model never writes. In our dataset about a third of the tokens are the teacher's own (34% of all the tokens, counted as TRL renders the traces), and in agent traces with long prompts or long tool outputs the share is much smaller, 4 to 8% in the OpenCode example of Unit 6.
 
 So we compute the loss only on the assistant turns. The other tokens stay in the sequence as context, but they don't count in the loss. This **masking**, which you saw in [Anatomy of an agent trace](../unit1/anatomy-of-a-trace), gives each token a 1 if it counts and a 0 if it doesn't. Here is the mask on a real trace from our dataset, the two-call `reverse_words` trace from [Learning from traces](./learning-from-traces):
 
