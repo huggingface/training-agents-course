@@ -1,11 +1,11 @@
 # /// script
 # requires-python = ">=3.12"
 # dependencies = [
-#     "trl==1.18.1",
-#     "transformers==5.23.0",
+#     "trl==1.19.0",
+#     "transformers==5.25.1",
 #     "torch==2.14.0",  # torchvision 0.29 is built for torch 2.14
 #     "datasets==5.2.0",
-#     "trackio==0.45.1",
+#     "trackio==0.46.0",
 #     "flash-linear-attention==0.6.0",  # fast kernels for Qwen3.5's gated DeltaNet layers (else a slow PyTorch fallback)
 #     "torchvision==0.29.2",  # Qwen3.5 ships a vision processor, loaded and saved with the model
 #     "pillow==13.0.0",
