@@ -13,7 +13,7 @@ dependencies = [
     # Core OpenEnv runtime (provides FastAPI server + HTTP client types)
     # install from github
     # "openenv @ git+https://github.com/openenv/OpenEnv.git",
-    "openenv==0.15.0",
+    "openenv==0.16.0",
     # Environment-specific dependencies
     # Add all dependencies needed for your environment here
     # Examples:
