@@ -16,7 +16,7 @@
 # dependencies = [
 #     "vllm==0.29.0",
 #     "transformers==5.23.0",
-#     "openai==3.51.0",
+#     "openai==3.63.0",
 #     "datasets==5.2.0",
 # ]
 # ///
