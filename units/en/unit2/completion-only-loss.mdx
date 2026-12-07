@@ -1,0 +1,80 @@
+# Training only on the assistant turns
+
+A trace has text from three sources: the prompt, which we wrote, the tool results, which the environment produced, and the assistant turns, which the model wrote. Only the last kind is something we want the model to learn to write.
+
+Training on every token would teach the model to predict the prompt and the tool output, which are given at inference time, and spend most of the training on text the model never writes. In our dataset about a third of the tokens are the teacher's own (34% of all the tokens, counted as TRL renders the traces), and in agent traces with long prompts or long tool outputs the share is much smaller, 4 to 8% in the OpenCode example of Unit 6.
+
+So we compute the loss only on the assistant turns. The other tokens stay in the sequence as context, but they don't count in the loss. This **masking**, which you saw in [Anatomy of an agent trace](../unit1/anatomy-of-a-trace), gives each token a 1 if it counts and a 0 if it doesn't. Here is the mask on a real trace from our dataset, the two-call `reverse_words` trace from [Learning from traces](./learning-from-traces):
+
+<figure class="image text-center" style="container-type: inline-size;">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit2-loss-mask.html" title="The loss mask on a real trace" width="100%" style="border: 0; height: max(calc(1139px - 100cqw * 0.4), min(calc(2527px - 100cqw * 3), calc((348px - 100cqw) * 9999)), min(calc(1701px - 100cqw * 0.8), calc((668px - 100cqw) * 9999)));" loading="lazy"></iframe>
+  <figcaption>A real trace from the course dataset, one block per message. Only what the teacher wrote in its turns counts in the loss: 96 of 438 tokens. Hover or tap a block to see its exact text, or turn the mask off to compare.</figcaption>
+</figure>
+
+This trace has a lower share than the dataset (22% here, 34% overall) because the teacher's turns are short, a one-line function, a one-line test and a two-sentence answer, after about 270 tokens of tool description, rules and task that every trace has in much the same form.
+
+The role header of each assistant turn is masked, and so is the empty `<think></think>` block after it, which comes from TRL's own version of Qwen3's chat template ([Template mismatches](../unit1/advanced#template-mismatches) in Unit 1 explains why that's a small difference). With thinking off, that block is already part of the prompt when the agent runs, so the model never writes it. Everything after it counts, including the end-of-turn token `<|im_end|>`. The harness reads that token as the end of the turn, so a model that doesn't learn it keeps writing.
+
+In TRL you turn the mask on with one option:
+
+```python
+from trl import SFTConfig
+
+config = SFTConfig(assistant_only_loss=True, ...)
+```
+
+TRL finds the assistant turns through the chat template, which has to wrap them in `{% generation %}` and `{% endgeneration %}` markers. A simplified version of the assistant part of the training template looks like this:
+
+```jinja
+{{- '<|im_start|>assistant\n<think>\n\n</think>\n\n' }}
+{%- generation %}
+{{- content }}{# the message text and its tool calls #}<|im_end|>
+{%- endgeneration %}
+```
+
+The header and the empty think block come before `{% generation %}`, so they stay out of the loss. Most models' templates don't have these markers, so for common models, Qwen3 included, TRL swaps in a training version that does. If it can't find any assistant tokens in an example, it raises an error instead of silently training on everything. It also warns you if the template leaves the end-of-turn token out of the mask, which you'd otherwise only notice at inference time.
+
+> [!TIP]
+> In Qwen3's format the tool results are inside a `user` turn. The mask comes from the `{% generation %}` markers in the template, not from the role names in your messages, so it stays correct whatever role a turn has in the rendered text.
+
+## The loss on the counted tokens
+
+For each counted token \\( x_t \\), the model reads the tokens before it and gives a probability to every token in its vocabulary. The loss for that position is \\( -\log p(x_t \mid x_1, \ldots, x_{t-1}) \\), the negative log of the probability it gave to the token that's actually in the trace. It is 0 when that probability is 1 and grows as it shrinks. The training loss is the average over the \\( N \\) counted tokens:
+
+$$\text{loss} = -\frac{1}{N} \sum_{t \,\in\, \text{counted}} \log p(x_t \mid x_1, \ldots, x_{t-1})$$
+
+This is the **cross-entropy** loss, also called the **negative log-likelihood**, the same loss used to pretrain the model. The mask only decides which positions go into the sum. TRL averages over every counted token in the batch, not trace by trace, so a long trace weighs more than a short one. This is the number the trainer logs. Our run on the [hands-on page](./hands-on) ends at about 0.18, which means the model gives the teacher's tokens a probability of about 0.84 on average (\\( e^{-0.18} \\), a geometric mean).
+
+## Check yourself
+
+Which of these tokens count in the loss with `assistant_only_loss=True`? (Select all that apply)
+
+<Question
+choices={[
+  {
+    text: "The `<tool_call>` block the model wrote",
+    explain: "Correct. It's part of an assistant turn.",
+    correct: true
+  },
+  {
+    text: "The `<|im_end|>` that closes an assistant turn",
+    explain: "Correct. It's inside the generation markers, and it's how the model learns to stop.",
+    correct: true
+  },
+  {
+    text: "The `<tool_response>` with the output of the code",
+    explain: "It stays in the sequence as context, but the model didn't write it, so it's masked.",
+    correct: false
+  },
+  {
+    text: "The empty `<think></think>` block at the start of an assistant turn",
+    explain: "With thinking off, the agent receives that block as part of its prompt, so the model never writes it. TRL leaves it out of the loss.",
+    correct: false
+  },
+  {
+    text: "The task in the user prompt",
+    explain: "The prompt is context. It's masked.",
+    correct: false
+  }
+]}
+/>

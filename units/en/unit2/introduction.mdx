@@ -1,0 +1,24 @@
+# Introduction
+
+<img src="https://huggingface.co/datasets/training-agents-course/course-images/resolve/main/thumbnails/unit2.png" alt="Unit 2: SFT on agent traces" width="100%"/>
+
+In Unit 1 you measured how well the agent solves held-out MBPP problems before any training. In this unit you train it for the first time, with the most direct method. You show the model examples of the agent doing the task well, and train it to produce the same text.
+
+This is **supervised fine-tuning (SFT)**, the same method used to turn a base model into a chat model. The difference is in the examples. Instead of single answers, they're full agent traces, with the model's messages, its tool calls and the tool results, from the task to the final answer.
+
+<figure class="image text-center" style="container-type: inline-size;">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit3-distillation-map.html?select=sft" title="Where each method sits" width="100%" style="border: 0; height: max(calc(829px - 100cqw * 0.4), min(calc(1016px - 100cqw * 0.7), calc((328px - 100cqw) * 9999)), min(calc(899px - 100cqw * 0.4), calc((576px - 100cqw) * 9999)));" loading="lazy"></iframe>
+  <figcaption>Where SFT sits among the methods of the course. Rows are who writes the text the student learns from, columns are the signal it learns from. Select another cell to compare. The last line of each cell compares the method to learning chess.</figcaption>
+</figure>
+
+In this unit you'll learn:
+
+- How to get traces from a bigger model that solves the training problems with the same [harness](../unit1/vocabulary) as our agent, keeping only the runs that pass every test.
+- What a trace dataset looks like, and how TRL turns it into training tokens.
+- Why the loss only counts the assistant turns, and not the prompt or the tool results.
+- What SFT is good at and what it misses. It improves the score a lot, and the agent ends up recovering from its own errors less often.
+
+> [!TIP]
+> If chat templates or `SFTTrainer` are new to you, the LLM Course covers them in [Chat Templates](https://huggingface.co/learn/llm-course/chapter11/2) and [Supervised Fine-Tuning](https://huggingface.co/learn/llm-course/chapter11/3).
+
+In the hands-on exercise you'll generate the traces, train Qwen3-1.7B on them and evaluate it against the base model in the same job. The whole exercise costs about $2.60 on HF Jobs, evaluation included.

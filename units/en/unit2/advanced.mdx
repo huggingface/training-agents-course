@@ -1,0 +1,44 @@
+# Advanced: going further
+
+This page is optional. It covers details that matter once you build your own trace datasets.
+
+## SFT before RL
+
+SFT is often the first step of a longer recipe. The model learns the format and the basic behavior from traces, and then reinforcement learning improves it from a score on its own attempts. Unit 4 tries this with the SFT model from this unit, and GRPO on top of it gives a gain too small to tell apart from noise (see "Starting from SFT" in Unit 4). Once the model solves most training problems in every attempt, all its attempts on a problem get the same reward and give RL no signal, so on a task this easy SFT already takes most of the gain.
+
+## LoRA
+
+The hands-on exercise updates every weight of the model, which is called **full fine-tuning**. For a 1.7B model that fits on one A100, and training takes about five minutes. With a bigger model, or a smaller GPU, you'd use **LoRA** instead. The original weights stay frozen and the trainer learns a small set of extra weights added to some layers. It uses much less memory, and the result is a small adapter you can load on top of the base model.
+
+In TRL you pass a `peft_config` to `SFTTrainer`:
+
+```python
+from peft import LoraConfig
+
+trainer = SFTTrainer(..., peft_config=LoraConfig(r=16, lora_alpha=32, target_modules="all-linear"))
+```
+
+LoRA usually needs a higher learning rate than full fine-tuning, around 1e-4 instead of 1e-5. See [LoRA without regret](https://huggingface.co/docs/trl/lora_without_regret) in the TRL docs for how close it gets to full fine-tuning and which settings matter.
+
+The course script has a `--lora` flag that does this (with `r=16`, all linear layers and a learning rate of 1e-4), then merges the adapter into the model before pushing it, so the evaluation script loads it like any other model. On the same traces as the hands-on:
+
+| Model | Gain over the base model in the same job |
+|---|---|
+| After SFT with LoRA | +0.154 |
+| After full SFT (the hands-on) | +0.239 and +0.247 |
+
+Each gain is measured against the base model in the same job. In one run with default settings, LoRA got about two thirds of the gain of full SFT, and a single run can't tell how large the remaining gap really is.
+
+## Choosing what to keep
+
+We kept only traces that passed every test. Other choices are possible:
+
+- **Keep partial successes** to get more data, at the cost of training on code that's partly wrong.
+- **Keep one trace per problem** so that easy problems, where the teacher succeeds four times out of four, don't take up most of the dataset. In our dataset, 385 problems produced 1,380 traces, so the easy ones are counted several times.
+- **Keep more traces with errors.** Since the student barely saw any recovery, you could sample the teacher more on the problems where it often hits an error, or start the teacher from a broken first attempt (for example one of the student's) and keep the runs where it fixes it. This targets the weakness you saw on the evaluation page.
+
+Each choice changes what the student sees, so measure it the same way you measured the baseline.
+
+## Traces from a real agent
+
+Our traces come from a small agent loop written for the course. TRL's [`sft_agent_traces`](https://github.com/huggingface/trl/tree/main/examples/sft_agent_traces) example does the same with a real coding agent, OpenCode, whose calls are recorded while it runs. Unit 6 explains how that recording works and what changes at that scale.

@@ -29,3 +29,24 @@
     title: "Advanced: going further"
   - local: unit1/conclusion
     title: "Conclusion"
+
+- title: "2. Supervised fine-tuning on agent traces"
+  sections:
+  - local: unit2/introduction
+    title: "Introduction"
+  - local: unit2/learning-from-traces
+    title: "Learning from traces"
+  - local: unit2/trace-datasets
+    title: "Trace datasets"
+  - local: unit2/completion-only-loss
+    title: "Training only on the assistant turns"
+  - local: unit2/hands-on
+    title: "Hands-on: SFT on agent traces"
+  - local: unit2/evaluate
+    title: "Evaluate against the baseline"
+  - local: unit2/quiz
+    title: "Quiz"
+  - local: unit2/advanced
+    title: "Advanced: going further"
+  - local: unit2/conclusion
+    title: "Conclusion"

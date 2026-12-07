@@ -1,0 +1,86 @@
+# Evaluate against the baseline
+
+Now run the Unit 1 evaluation on your trained model. It's the same [script](https://github.com/huggingface/training-agents-course/blob/main/scripts/unit1/evaluate.py), the same 257 test problems and the same harness. Evaluate the base model in the same job, as [Unit 1 recommends](../unit1/evaluating-agents#habits-against-noise), so the two scores and the two tool error lines come from the same run.
+
+```bash
+hf jobs uv run \
+  --flavor l4x1 \
+  --timeout 1h \
+  -v hf://<you>/qwen3-1.7b-sft:/models/sft:ro \
+  scripts/unit1/evaluate.py \
+  --models Qwen/Qwen3-1.7B /models/sft \
+  --tokenizer Qwen/Qwen3-1.7B \
+  --num-samples 3
+```
+
+Your model's repo is private, and the job reads it as a volume (`-v`), mounted read-only by the platform at `/models/sft`. So the job gets no token, and nothing in it, the model's code included, ever holds one. In the logs your model shows up as `/models/sft`. `--tokenizer` serves both models with the base model's tokenizer, which training doesn't change ([Troubleshooting](../unit0/troubleshooting) explains why).
+
+The logs end with two `[eval] RESULT` lines, one per model, and a `[compare]` line with your model's score minus the base model's, problem by problem, and its 95% interval. [Comparing two models in one job](../unit1/evaluating-agents#comparing-two-models-in-one-job) in Unit 1 explains each part of that line. If the interval stays above 0, your model is better than the base model on these problems by more than the noise.
+
+About 15 minutes per model on an L4 ($0.80 per hour), so around 30 minutes and $0.40 for the two (approximate). The script starts the coding environment, where the model's code runs, without any token in its environment variables. The code runs in smolagents' Python interpreter, which only allows a short list of imports (math, re, collections and a few more). In our tests it blocked `import os`, reading `/proc` and starting processes, but it isn't a full sandbox, which is why the job holds no token at all.
+
+
+## Our results
+
+We ran this command with our SFT model. These are the last lines of the job for the two models:
+
+```text
+[eval] FINAL COMPARISON
+  Qwen/Qwen3-1.7B: 0.4803
+  /models/sft: 0.7189
+[compare] paired differences (same problems, same job), later model minus earlier
+[compare] /models/sft - Qwen/Qwen3-1.7B: +0.2385 [+0.1939, +0.2832], share of draws above 0 1.000, problems better/worse/tied 139/23/95
+```
+
+The SFT model gained 0.239 over the base model in this job, with the whole 95% interval far above 0, and every bootstrap draw favored it (share of draws above 0 is 1.000). Many of the 95 tied problems are ones both models always solve or always fail.
+<figure class="image text-center" style="container-type: inline-size;">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit2-paired-result.html" title="Paired result of Unit 2" width="100%" style="border: 0; height: max(497px, min(calc(466px + 100cqw * 0.2), calc((568px - 100cqw) * 9999)));" loading="lazy"></iframe>
+  <figcaption>The SFT model and the base model in the same job: their scores, the gain with its 95% interval, and how many of the 257 problems got better, worse or stayed the same.</figcaption>
+</figure>
+
+
+| Model | Score | Gain over the base model, 95% interval | Problems better/worse/tied |
+|---|---|---|---|
+| Qwen3-1.7B, no training | 0.480 | | |
+| **Qwen3-1.7B after SFT** | **0.719** | **+0.239 [+0.194, +0.283]** | **139/23/95** |
+
+The teacher, Qwen3-32B, scored 0.873 in another job, with one run per problem. Measured against it, the student closes about 60% of the gap from the base model, with 1,380 traces and about five minutes of training.
+
+We also ran the same two models together in a second job. There the base model scored 0.465 and the SFT model 0.713, a gain of +0.247 [+0.201, +0.292]. The base model's score moved by 0.015 between the two jobs, and the gain by 0.009. Over all our evaluations, from three training runs of the course script, SFT models scored between 0.695 and 0.728, and the base model between 0.465 and 0.511, so a score from one job and a score from another can differ by a few hundredths with no change in the models.
+
+The gain on coding came with a cost elsewhere. On GSM8K math word problems, which the model never trained on, the base model scored 0.838 and the SFT model 0.796 in one job, a drop of 0.042 [-0.061, -0.023] ([Measure what you didn't train on](../unit1/evaluating-agents#measure-what-you-didnt-train-on) in Unit 1).
+
+## The agent got worse at recovering
+
+The evaluation script also prints a line like this one:
+
+```text
+[eval] /models/sft: 270/771 runs hit a tool error, 60 of them still passed every test (22.2%)
+```
+
+The percentage is the [recovery rate](../unit1/evaluating-agents#a-second-number-recovery), the share of runs with a tool error that still passed every hidden test. It's [noisier than the score](../unit1/evaluating-agents#noise-in-the-recovery-rate), so compare the two models within the same job. Five of our evaluation jobs ran the base model and an SFT model together:
+
+| Evaluation job | Qwen3-1.7B, no training | Qwen3-1.7B after SFT |
+|---|---|---|
+| Job 1 | 382 of 771 runs hit a tool error, 30.6% recovered | 265 of 771, 13.2% recovered |
+| Job 2 | 390 of 771, 32.6% recovered | 271 of 771, 16.6% recovered |
+| Job 3 | 385 of 771, 30.1% recovered | 269 of 771, 20.1% recovered |
+| Job 4 (the line above) | 395 of 771, 28.1% recovered | 270 of 771, 22.2% recovered |
+| Job 5 | 405 of 771, 25.7% recovered | 275 of 771, 21.1% recovered |
+
+Another evaluation, in a job without the base model, gave 20.0% (260 of 771). Over the six evaluations, SFT recovery was between 13.2% and 22.2%, and in every job that also ran the base model, the base model recovered more often. Unit 1's 30.1% is the base model's number from Job 3.
+
+The SFT model makes errors less often, but when it does, it fixes them less often than the model it started from. This is what you'd expect from the traces it learned from. Only 4.7% of them had a tool error, so the student saw almost no examples of reading an error and trying again. At evaluation it meets them much more often.
+
+Part of the drop can also come from which runs are counted. The SFT model's errors tend to fall on harder problems, where fixing them is harder too ([Unit 1](../unit1/evaluating-agents#a-second-number-recovery) explains this). And in Jobs 4 and 5 the gap alone, 5.9 and 4.6 points, is within the noise of one comparison. It pointed the same way in all five jobs, which is why we trust the direction.
+
+<figure class="image text-center" style="container-type: inline-size;">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit2-errors-train-vs-eval.html" title="Tool errors in training and at evaluation" width="100%" style="border: 0; height: max(502px, min(calc(421px + 100cqw * 0.2), calc((628px - 100cqw) * 9999)));" loading="lazy"></iframe>
+  <figcaption>Left, the 1,380 traces the student trained on, where 65 have a tool error and all of them end with a fix. Right, the 771 evaluation runs of the SFT model in Job 4 of the table above, where 270 hit a tool error and 60 of them still passed every test. Switch to the base model to see the same evaluation before training.</figcaption>
+</figure>
+
+
+These numbers come from a few dozen recoveries per run, and the same model gave 13.2% in one evaluation and 20.0% in another. The direction, though, matched in every evaluation, and it matches what's in the training data.
+
+> [!TIP]
+> **If a trained model scores far below the base model**, look at what it wrote before you blame the training. Run a few problems with `--print-samples 3`. Tool calls with extra brackets or broken JSON point to how the checkpoint is served, not to the weights. The course training scripts patch the saved files after training and pin their package versions to avoid this. [A trained model looks broken](../unit0/troubleshooting#a-trained-model-looks-broken) has the details.

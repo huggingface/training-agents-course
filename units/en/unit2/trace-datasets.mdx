@@ -1,0 +1,51 @@
+# Trace datasets
+
+TRL's `SFTTrainer` trains on conversations in the same message format you saw in [Anatomy of an agent trace](../unit1/anatomy-of-a-trace). A trace dataset for an agent needs two columns (ours also keeps a `task_id`):
+
+- `messages`: the conversation, with `user`, `assistant` and `tool` messages. Assistant messages that call a tool have a `tool_calls` field.
+- `tools`: the JSON schema of the tools the agent had, the same one passed to the model during the run.
+
+One row of our dataset looks like this (shortened). The user message is the prompt that both the trace script and the Unit 1 evaluation script send: a short set of rules, the task and one example test. The Unit 1 example showed only the task part of it.
+
+```python
+{
+    "messages": [
+        {
+            "role": "user",
+            "content": "You are an expert Python programmer solving a task inside a live Python session.\n\n"
+            "Rules:\n1. Use the tool `run_python` to write and test your code. ...\n\n"
+            "Task: Write a function to reverse words in a given string.\n\n"
+            'Example test: assert reverse_words("python program")==("program python")\n',
+        },
+        {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+                {
+                    "type": "function",
+                    "function": {
+                        "name": "run_python",
+                        "arguments": {"code": "def reverse_words(s):\n    return \" \".join(s.split()[::-1])"},
+                    },
+                }
+            ],
+        },
+        {"role": "tool", "content": "<function create_function.<locals>.new_func at 0x7fe3f80e0180>"},
+        # ... more turns ...
+        {"role": "assistant", "content": "The function `reverse_words` has been defined correctly ..."},
+    ],
+    "tools": [{"type": "function", "function": {"name": "run_python", "description": "...", "parameters": {...}}}],
+}
+```
+
+## From messages to tokens
+
+The trainer doesn't see these dictionaries. It renders each row with the model's chat template, passing the tools too, and trains on the resulting text. For Qwen3 that's the format from Unit 1: the tool schema goes in the system prompt, each tool call becomes a `<tool_call>` block with JSON inside, and each tool result goes back in a `<tool_response>` block.
+
+This is why the traces must be recorded with the same tool schema and the same prompt the agent uses. The model learns the exact text it will see and write at inference time. If you train with one tool description and serve with another, the model has to generalize to a format it never trained on.
+
+## Two details to get right
+
+**Store tool-call arguments as dictionaries.** An OpenAI-compatible server, like the vLLM one that served the teacher, returns the arguments of a tool call as a JSON string. Chat templates in Transformers expect a dictionary and turn it into JSON themselves. Qwen3's template also accepts a string and copies it as it is, but not every model's template does, so the script converts the arguments with `json.loads` before saving. That way the dataset works with any template.
+
+**Never store secrets in traces.** A trace contains everything the model wrote and everything the tools returned. If the code the model runs can read an API token, for example from an environment variable, the token can end up in the trace, and from there in a dataset on the Hub. The course scripts start the coding environment without any tokens in its environment, replace anything that looks like a credential with `<REDACTED>` and refuse to push the dataset if a pattern like `hf_...` is still there. Do the same in your own projects, even for private datasets.

@@ -1,0 +1,45 @@
+# Learning from traces
+
+SFT needs examples of the behavior you want. For a chat model those are prompts with example responses, often written by people. For an agent, an example is a whole trace, and writing hundreds of multi-turn traces by hand, with real tool outputs, is slow and expensive. The usual shortcut is to let a stronger model do the task and record what it does.
+
+## A teacher model writes the traces
+
+The recipe has three steps:
+
+1. **Pick a teacher**, a model that is better than yours at the task. In this unit it's [Qwen3-32B](https://huggingface.co/Qwen/Qwen3-32B), which scores 0.873 in the course's harness (one run per problem), compared with about 0.49 for Qwen3-1.7B.
+
+   Qwen3-32B is released under Apache 2.0, so its outputs can be used for training. With another teacher, check its license or terms of use first. The API terms of commercial models often restrict training on their outputs.
+
+2. **Run the teacher in the same harness** your agent uses, with the same prompt, the same `run_python` tool, the same limit of six turns and thinking turned off. The traces then show exactly the kind of run you want your model to produce. The harness is the [`solve_one` loop from Unit 1](../unit1/hands-on#what-the-script-does). The trace script runs a copy of it (`run_one` in [`scripts/unit2/generate_traces.py`](https://github.com/huggingface/training-agents-course/blob/main/scripts/unit2/generate_traces.py)) that also saves each run's messages.
+3. **Keep only the good runs.** Each training problem has tests, so we run them after the teacher finishes and keep a trace only if every test passes. This is called **rejection sampling**: sample several attempts and reject the ones that fail.
+
+In the training loop of [Unit 1](../unit1/vocabulary#how-the-terms-fit-together), this is the SFT case. The rollouts come from the teacher, run once before training, and no reward is needed after the filter.
+
+<figure class="image text-center">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit2-rejection-sampling.html" title="Collecting traces from a teacher" width="100%" style="border: 0; height: max(334px, min(652px, calc((656px - 100vw) * 4000)), min(334px, calc((100vw - 655px) * 4000), calc((1024px - 100vw) * 4000)));" loading="lazy"></iframe>
+  <figcaption>The teacher attempts each of the 464 training problems four times, the hidden tests filter the 1,856 attempts, and the 1,380 that pass every test become the SFT dataset.</figcaption>
+</figure>
+
+The student then trains on the kept traces like on any other SFT dataset. It doesn't need anything else from the teacher, only its text. That means the teacher can be any model you can call, including one behind an API, if its terms allow it (step 1).
+
+> [!TIP]
+> The training problems come from MBPP's `full` train and validation splits (464 problems). The evaluation uses the `sanitized` test split, and the two don't share problems. Always check this when you generate training data. If the evaluation problems leak into the traces, the score goes up without the model getting better.
+
+## What we got
+
+We ran the teacher four times on each of the 464 training problems, at temperature 1.0. Each run is an **attempt**, one try at a task when a model gets several. Out of 1,856 attempts, **1,380 passed every test**, covering 385 problems. The other 79 problems were too hard for the teacher in four attempts, so the student never sees a solution for them.
+
+Most of the kept traces are short. In 1,108 of them (80%) the teacher calls the tool only once before it answers, because MBPP problems are small (see [the running example](../unit1/introduction#the-running-example)). Here are three real traces from the dataset: a one-call trace, a two-call trace where the teacher defines the function and then checks it against the example test, and one of the rare traces where a call fails and the teacher fixes it.
+
+<figure class="image text-center" style="container-type: inline-size;">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit2-trace-viewer.html" title="Three traces from the dataset" width="100%" style="border: 0; height: max(calc(1084px - 100cqw * 0.3), min(calc(1810px - 100cqw * 1.6), calc((332px - 100cqw) * 9999)), min(calc(1613px - 100cqw * 1.2), calc((484px - 100cqw) * 9999)));" loading="lazy"></iframe>
+  <figcaption>Three traces from the course dataset, as the teacher wrote them. Pick a tab to see a one-call trace, a two-call trace and a trace with an error and its fix.</figcaption>
+</figure>
+
+In the two-call trace, the first tool result is `<function create_function.<locals>.new_func at 0x7fe3f80e0180>`. The coding environment runs the code with the Python interpreter from smolagents, which returns the value of the last statement, here the new function object and its memory address. Plain Python would print nothing for a `def`. The output means the function now exists in the session.
+
+## What the traces don't show
+
+A trace where the teacher's code fails, and the teacher reads the error and fixes it, is only kept if the fix works. The teacher is good enough that it rarely makes a mistake in the first place. Only **65 of the 1,380 traces** (4.7%) contain a tool error at all.
+
+So the student learns from runs that mostly go right the first time. It sees very few examples of what to do after an error, and it never sees its own errors, only the teacher's. The [evaluation page](./evaluate) measures what this does, and compares how often the trained student hits a tool error with how often its training traces had one.

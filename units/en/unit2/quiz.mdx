@@ -1,0 +1,171 @@
+# Quiz
+
+These questions are a self-check. Nothing is graded or saved, and they don't count toward a certificate. Answer them on your own, without going back to the pages or asking your agent, and reread the parts behind the ones you miss. Some questions have more than one correct answer.
+
+### Q1: How were the traces for this unit's SFT dataset produced?
+
+<Question
+choices={[
+  {
+    text: "Qwen3-1.7B ran the training problems, and its failed runs were fixed by hand",
+    explain: "The student's own runs aren't used in this unit. Every trace comes from the teacher.",
+    correct: false
+  },
+  {
+    text: "Qwen3-32B ran the training problems in our harness, and runs passing any test were kept",
+    explain: "A trace is kept only if every test passes. A run that passes some of them is rejected.",
+    correct: false
+  },
+  {
+    text: "Qwen3-32B ran the training problems in our harness, and fully passing runs were kept",
+    explain: "Correct. This is rejection sampling with a teacher model, four attempts per problem.",
+    correct: true
+  },
+  {
+    text: "People wrote a multi-turn solution for each problem, with real tool outputs",
+    explain: "That's possible, but slow and expensive for hundreds of traces. The unit lets a teacher model do it.",
+    correct: false
+  }
+]}
+/>
+
+### Q2: Why must the traces be generated with the same prompt and tool schema the agent uses?
+
+<Question
+choices={[
+  {
+    text: "SFTTrainer raises an error when the tool schema differs from the model's",
+    explain: "TRL doesn't check this. Keeping them the same is up to you.",
+    correct: false
+  },
+  {
+    text: "A different prompt lowers the teacher's score, so too few traces are kept",
+    explain: "The teacher's score isn't the concern. The student learns the exact text of the traces.",
+    correct: false
+  },
+  {
+    text: "Without them the teacher can't call run_python, and the traces have no tool calls",
+    explain: "The teacher can call any tool you give it, with any description. The problem is what the student learns.",
+    correct: false
+  },
+  {
+    text: "The model learns the exact text, so another format at inference is new to it",
+    explain: "Correct. With a different prompt or tool description, the model has to generalize to a format it never trained on.",
+    correct: true
+  }
+]}
+/>
+
+### Q3: After SFT, the agent recovered from tool errors less often than before training. What's the most likely reason?
+
+<Question
+choices={[
+  {
+    text: "Only 4.7% of the kept traces had a tool error, so fixing one was rarely shown",
+    explain: "Correct. The teacher rarely made mistakes, so the student saw almost no examples of reading an error and trying again.",
+    correct: true
+  },
+  {
+    text: "The tool results were masked in the loss, so the model can't read error messages",
+    explain: "Masked tokens stay in the sequence as context. The model reads them, and the mask only skips them in the loss.",
+    correct: false
+  },
+  {
+    text: "The SFT model hits tool errors far more often, so it has more of them to fix",
+    explain: "It hits them less often, in about 270 of 771 runs against about 385 for the base model.",
+    correct: false
+  },
+  {
+    text: "Two epochs overfit the student, and it lost the general skills it had before",
+    explain: "The unit doesn't point to overfitting. The score went up a lot, and the drop in recovery matches what the traces lack.",
+    correct: false
+  }
+]}
+/>
+
+### Q4: Which of these can you use as a teacher for SFT on traces? (Select all that apply)
+
+<Question
+choices={[
+  {
+    text: "A bigger open model with the same tokenizer as the student",
+    explain: "Correct. That's the setup of this unit, Qwen3-32B for Qwen3-1.7B.",
+    correct: true
+  },
+  {
+    text: "An open model with a different tokenizer",
+    explain: "Correct. SFT only needs the teacher's text, so the tokenizer doesn't matter.",
+    correct: true
+  },
+  {
+    text: "A model run with a different prompt and tool schema than the agent runs with",
+    explain: "The student would learn a format it won't see at inference. Run the teacher in the agent's harness.",
+    correct: false
+  },
+  {
+    text: "A model behind an API, if its license allows training on its outputs",
+    explain: "Correct. Again, only the text is needed.",
+    correct: true
+  },
+  {
+    text: "A model whose license forbids training on its outputs",
+    explain: "The training would work, since only the text is needed, but the license doesn't allow it.",
+    correct: false
+  }
+]}
+/>
+
+### Q5: Here is part of a kept trace, rendered with thinking off. With `assistant_only_loss=True`, which parts count in the loss? (Select all that apply)
+
+```text
+<|im_start|>assistant
+<think>
+
+</think>
+
+<tool_call>
+{"name": "run_python", "arguments": {"code": "print(is_even(4))"}}
+</tool_call><|im_end|>
+<|im_start|>user
+<tool_response>
+NameError: name 'is_even' is not defined
+</tool_response><|im_end|>
+<|im_start|>assistant
+<think>
+
+</think>
+
+<tool_call>
+{"name": "run_python", "arguments": {"code": "def is_even(n): ..."}}
+</tool_call><|im_end|>
+```
+
+<Question
+choices={[
+  {
+    text: "The first <tool_call> block, even though its code raised a NameError",
+    explain: "Correct. The model wrote it, so it counts. SFT trains on every assistant turn of a kept trace, the failed calls included.",
+    correct: true
+  },
+  {
+    text: "The <tool_response> block that holds the NameError message from the tool",
+    explain: "The environment wrote it. It stays in the sequence as context but is masked.",
+    correct: false
+  },
+  {
+    text: "The <|im_end|> that closes each assistant turn",
+    explain: "Correct. It's inside the generation markers, and it's how the model learns to stop.",
+    correct: true
+  },
+  {
+    text: "The <|im_start|>assistant header at the start of each turn",
+    explain: "The template writes the header before the generation markers, so it's masked.",
+    correct: false
+  },
+  {
+    text: "The empty <think></think> block after each assistant header",
+    explain: "With thinking off it's part of the prompt the agent receives, so the model never writes it and it's masked.",
+    correct: false
+  }
+]}
+/>
