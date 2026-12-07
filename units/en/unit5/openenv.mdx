@@ -1,6 +1,6 @@
 # OpenEnv
 
-[OpenEnv](https://huggingface.co/docs/openenv/) is an open-source framework for building environments for agents and sharing them. Its code is on [GitHub](https://github.com/openenv/OpenEnv). The coding environment of Units 1 to 4 and the data-analysis environment of this unit are both OpenEnv environments.
+[OpenEnv](https://openenv.github.io/OpenEnv/main/) is an open-source framework for building environments for agents and sharing them. Its code is on [GitHub](https://github.com/openenv/OpenEnv). The coding environment of Units 1 to 4 and the data-analysis environment of this unit are both OpenEnv environments.
 
 ## Reset and step
 
@@ -118,4 +118,4 @@ You'll also meet [Harbor](https://harborframework.com/), the framework behind [T
 | Who runs the episode | Your training or evaluation loop, one tool call at a time | A full agent harness, such as Claude Code, Codex, OpenCode or Pi, working in the task's sandbox until it stops |
 | Typical use | Training environments of any kind: games, a Python session, tool APIs | Coding and terminal tasks in containers, for benchmarks and for training through a harness |
 
-OpenEnv's [Harbor environment](https://huggingface.co/docs/openenv/environments/harbor) connects them. It runs any Harbor dataset with the agent and sandbox you pick, and returns the verifier's reward with the tokens of every model call, so a trainer can learn from them. [Unit 6](../unit6/training-through-a-harness) trains through a real harness this way. In this unit the training loop is the harness, so an OpenEnv environment serves the tasks directly. [Advanced: going further](./advanced#what-a-task-is-made-of) covers the Harbor task format.
+OpenEnv's [Harbor environment](https://openenv.github.io/OpenEnv/main/environments/harbor) connects them. It runs any Harbor dataset with the agent and sandbox you pick, and returns the verifier's reward with the tokens of every model call, so a trainer can learn from them. [Unit 6](../unit6/training-through-a-harness) trains through a real harness this way. In this unit the training loop is the harness, so an OpenEnv environment serves the tasks directly. [Advanced: going further](./advanced#what-a-task-is-made-of) covers the Harbor task format.
