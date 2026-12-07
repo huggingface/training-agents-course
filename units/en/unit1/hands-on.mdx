@@ -89,7 +89,7 @@ The job prints a running mean every 25 runs. Near the end come these lines, and 
 
 What each line means:
 
-- The first line counts **model turns**. With 257 problems run three times, there are 771 runs, each one a rollout. 2,667 model turns over 771 rollouts is about 3.5 turns per rollout, and a turn is about 104 tokens long. "3 cut at --max-tokens" means three turns hit the limit of 2,048 new tokens per turn and were cut off.
+- The first line counts **model turns**. With 257 problems run three times, there are 771 runs, each one a rollout. 2,667 model turns over 771 rollouts is about 3.5 turns per rollout, and a turn is about 104 tokens long. `3 cut at --max-tokens` means three turns hit the limit of 2,048 new tokens per turn and were cut off.
 - The second line counts **tool errors**. In about half of the rollouts, at least one `run_python` call returned an error. 30.1% of those rollouts still ended with a function that passed every test, so the model most likely fixed its mistake. The script counts a tool error whenever a tool output contains `Error` or `Traceback`. This is the agent's **recovery** rate, the second number the later units compare. [Evaluating agents](./evaluating-agents#a-second-number-recovery) explains what it does and doesn't measure.
 - The `RESULT` line is the score, the mean fraction of the problems' hidden tests passed.
 
