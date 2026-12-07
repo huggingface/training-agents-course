@@ -18,6 +18,5 @@ jobs:
       pr_number: ${{ github.event.number }}
       package: training-agents-course
       package_name: training-agents-course
-      path_to_docs: training-agents-course/units/
-      additional_args: --not_python_module
-      languages: en 
+      path_to_docs: training-agents-course/units/en
+      additional_args: --not_python_module 
