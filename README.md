@@ -1,9 +1,6 @@
-![Training Agents](brand/readme-banner-1280x400.png)
+[![Training Agents](brand/readme-banner-1280x400.png)](https://huggingface.co/learn/training-agents-course)
 
 # Training Agents
-
-> [!NOTE]
-> Work in progress. Not published yet.
 
 The Training Agents course teaches how language models are post-trained (supervised fine-tuning, distillation and reinforcement learning), using a coding agent as the running example in Units 1 to 4. Later units train a data-analysis agent in an RL environment and cover training through agent harnesses.
 
