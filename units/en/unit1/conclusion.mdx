@@ -1,0 +1,19 @@
+# Conclusion
+
+In this unit you learned:
+
+- An agent works in a loop, and the record of that loop is a **trajectory**. Training an agent means training on trajectories instead of single answers.
+- The **key terms** of the course: model, scaffolding, harness, environment, agent, rollout, trajectory, trace, reward and trainer.
+- A trace is a list of messages for your code and a single sequence of tokens for the model, built by the **chat template**. Only the assistant turns are written by the model.
+- How to evaluate the agent, and your **baseline**: the score of Qwen3-1.7B on held-out MBPP problems, measured with the same harness the agent runs in. In our runs it was about 0.49, and 26 to 35% of the rollouts with a tool error still passed every test.
+
+The simplest way to improve this agent is to show it how a stronger model solves the same kind of task, and train it to do the same. That's supervised fine-tuning on agent traces, the topic of the next unit.
+
+## Go deeper
+
+- [A curriculum for post-training agents](https://huggingface.co/blog/huggingface/train-agents), the blog post this course grew from
+- [Train the agent, not just the model (talk slides)](https://huggingface.co/spaces/sergiopaniego/train-the-agent-slides)
+- [LLM Evaluation Guidebook](https://huggingface.co/spaces/OpenEvals/evaluation-guidebook), Hugging Face's guide to evaluating LLMs, by Clémentine Fourrier ([GitHub](https://github.com/huggingface/evaluation-guidebook))
+- [Evaluation](https://rlhfbook.com/c/16-evaluation), the evaluation chapter of Nathan Lambert's RLHF book
+- [τ-bench](https://huggingface.co/papers/2406.12045), the agent benchmark paper that introduced pass^k, the chance that all k tries succeed (see [pass@k and pass^k](./advanced#passk-and-passk))
+- [Agentic Evaluations Workshop](https://www.youtube.com/watch?v=UxMZfbWI3LY&t=3270s): from 54:30, Mahesh Sathiamoorthy on graders, rubrics and pass@k for agents. Arvind Narayanan on agent reliability starts at 22:20

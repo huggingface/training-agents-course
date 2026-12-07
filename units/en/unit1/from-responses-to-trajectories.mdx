@@ -1,0 +1,74 @@
+# From responses to trajectories
+
+<!-- Video: from responses to trajectories -->
+
+## Post-training, briefly
+
+A **pretrained** model has read a huge amount of text and learned to predict the next token. It can continue any text, but it doesn't follow instructions or use tools reliably. **Post-training** is every training stage that comes after pretraining and turns that model into one that does. The three main methods are **supervised fine-tuning**, **distillation** and **reinforcement learning**, and this course covers each of them.
+
+These methods aren't a fixed recipe. Real models combine them in different ways: some go through several rounds of supervised fine-tuning and reinforcement learning, small models are often distilled from bigger ones, and some labs train separate expert models and then merge them into one. This course teaches the methods one at a time, in the order that makes each one easiest to understand. Labs combine them in whatever order suits their model.
+
+If you've followed the [LLM Course](https://huggingface.co/learn/llm-course), you've already post-trained a model on single answers. A prompt goes in, a response comes out, and training makes good responses more likely.
+
+In this course you start from [Qwen3-1.7B](https://huggingface.co/Qwen/Qwen3-1.7B), a model that has already been post-trained to chat, call tools and reason step by step before answering (its "thinking" mode). Reasoning is also something you can post-train. In the running example thinking is turned off, which keeps each turn short and training cheaper. You'll post-train the model further to make it a better coding agent.
+
+> [!TIP]
+> **What about mid-training?** You may also hear about **mid-training**. It sits between pretraining and post-training. The model keeps learning to predict the next token, like in pretraining, but on a smaller, curated mix aimed at the skills the model builders care about, such as math, code, long documents or agent trajectories. Not every model goes through a separate mid-training stage. This course starts once pretraining, and mid-training if there was one, are done.
+
+## What changes with an agent
+
+A chat model asked to write a function answers once, and that answer is the whole training example. An agent works in a loop instead:
+
+1. The model reads the task and writes a turn. A turn can hold text and one or more tool calls. Here it calls `run_python` with a first version of the function.
+2. The tool runs the code and sends back the output, or the error.
+3. The model reads the result and decides what to do next. It can fix the code, test another case, or stop.
+4. The loop repeats until the model answers without calling a tool, or until it reaches a turn limit.
+
+Here's an illustrative example on an MBPP problem. The model's first attempt fails, and it fixes it on the second turn (the error message is shortened):
+
+```text
+Task      Write a python function to identify non-prime numbers.
+          Example test: assert is_not_prime(2) == False
+
+Model     calls run_python:
+              def is_not_prime(n):
+                  for i in range(2, int(math.sqrt(n)) + 1):
+                      if n % i == 0:
+                          return True
+                  return False
+              print(is_not_prime(2), is_not_prime(10))
+
+Tool      NameError: name 'math' is not defined
+
+Model     calls run_python:
+              import math
+              print(is_not_prime(2), is_not_prime(10))
+
+Tool      False True
+
+Model     The function is defined and works on the examples.
+```
+
+The second call doesn't define `is_not_prime` again, and it still works. The first call defined the function before the error happened, and the Python session keeps it between calls, so importing `math` was enough.
+
+Running the agent once on a task, from the task to the final answer, is called a **rollout**. The record of that rollout, made of the task, every model message and every tool result, is its **trajectory**. A number that says how good a rollout was is its **reward**. Here it's the fraction of the hidden tests that pass, and they only run after the last turn.
+
+<figure class="image text-center">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit1-response-vs-trajectory.html" title="From a single answer to a loop" width="100%" style="border: 0; height: max(500px, min(637px, calc(644px - (100vw - 320px) * 0.16), calc((656px - 100vw) * 4000)), min(500px, calc((100vw - 655px) * 4000), calc((1024px - 100vw) * 4000)));" loading="lazy"></iframe>
+  <figcaption>A chat model answers once. An agent's turns mix text and tool calls, and the loop goes on until the model answers without calling a tool.</figcaption>
+</figure>
+
+The figure below maps the terms onto the example above: who writes each step, where the trajectory ends and when the reward arrives.
+
+<figure class="image text-center" style="container-type: inline-size;">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit1-trajectory.html" title="One rollout, turn by turn" width="100%" style="border: 0; height: max(calc(709px - 100cqw * 0.2), min(calc(1096px - 100cqw * 1.15), calc((372px - 100cqw) * 9999)));" loading="lazy"></iframe>
+  <figcaption>The task, every model message and every tool result form the trajectory. The reward comes only after the last turn.</figcaption>
+</figure>
+
+## Why this matters for training
+
+Training on trajectories instead of single answers raises three new questions:
+
+- **Part of the text wasn't written by the model.** The tool results come from running the code. The model should learn to read them, not to produce them. So when training measures the model's mistakes (the **loss**, the number training tries to lower), it shouldn't count those parts.
+- **Mistakes in the middle matter.** In the example, the model recovered from a failed first attempt. Whether a model learns to recover like that depends on what it trains on. A model trained only on clean traces never sees an error to recover from, while one trained on its own rollouts does. The units that train this agent measure how often it recovers.
+- **The result often arrives only at the end.** You only know whether the function passes its tests after the last turn, and that single result doesn't tell you which turn helped. Working out which steps deserve the credit for a result is called the **credit assignment** problem.

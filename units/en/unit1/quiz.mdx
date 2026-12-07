@@ -1,0 +1,223 @@
+# Quiz
+
+These questions are a self-check. Nothing is graded or saved, and they don't count toward a certificate. Answer them on your own, without going back to the pages or asking your agent, and reread the parts behind the ones you miss. Some questions have more than one correct answer.
+
+### Q1: What is a trajectory?
+
+<Question
+choices={[
+  {
+    text: "The model's final answer to the task, written after its last tool call",
+    explain: "That's a single response. A trajectory also holds the task, the earlier model messages and the tool results.",
+    correct: false
+  },
+  {
+    text: "Every model message of one rollout, with the tool results left out",
+    explain: "The tool results are part of the trajectory, even though training leaves them out of the loss.",
+    correct: false
+  },
+  {
+    text: "The task, every model message and every tool result of one rollout",
+    explain: "Correct. A trajectory is the record of a rollout, from the task to the final answer.",
+    correct: true
+  },
+  {
+    text: "The system prompt and the tool list that the agent runs with",
+    explain: "That's the scaffolding, what the model works from. It's the same for every rollout.",
+    correct: false
+  }
+]}
+/>
+
+### Q2: In our running example, what is the harness?
+
+<Question
+choices={[
+  {
+    text: "The task prompt and the run_python tool description it receives",
+    explain: "That's the scaffolding, TASK_TEMPLATE and TOOLS in the script.",
+    correct: false
+  },
+  {
+    text: "The solve_one loop that calls the model and passes on its tool calls",
+    explain: "Correct. solve_one calls the model, sends each run_python call to the environment, appends the output and stops after at most six turns.",
+    correct: true
+  },
+  {
+    text: "The coding environment server that gives each rollout a Python session",
+    explain: "That's the environment. It executes the calls the harness passes to it and runs the tests.",
+    correct: false
+  },
+  {
+    text: "Qwen3-1.7B together with the prompt it reads on every turn",
+    explain: "That's the model plus its scaffolding. Neither one runs the loop.",
+    correct: false
+  }
+]}
+/>
+
+### Q3: Why does training on a trace leave the tool results out of the loss?
+
+<Question
+choices={[
+  {
+    text: "They are removed from the sequence before training, so nothing is left to score",
+    explain: "They stay in the sequence as context the model reads. The loss mask only skips them when computing the loss.",
+    correct: false
+  },
+  {
+    text: "They often contain errors, and the model would learn to write buggy code",
+    explain: "Errors in the context are useful, since they let the model learn to recover. The reason is who wrote the text.",
+    correct: false
+  },
+  {
+    text: "They come from running the code, and the model only has to read them",
+    explain: "Correct. Only the assistant turns are the model's own output, so only they are trained on.",
+    correct: true
+  },
+  {
+    text: "Scoring them would make every training step much slower",
+    explain: "Speed isn't the reason. The tool results are in the forward pass either way.",
+    correct: false
+  }
+]}
+/>
+
+### Q4: Which number tells you whether training improved our coding agent?
+
+<Question
+choices={[
+  {
+    text: "The mean fraction of tests passed on MBPP test problems, same harness",
+    explain: "Correct. That's the target-task score on held-out problems that every unit compares against the baseline.",
+    correct: true
+  },
+  {
+    text: "The training reward averaged over the last few steps of the run",
+    explain: "Each step sees a few problems of very different difficulty, so the training reward is noisy, and the problems aren't held out.",
+    correct: false
+  },
+  {
+    text: "The HumanEval score of the trained model compared with the base model",
+    explain: "A different benchmark, even a coding one, measures retention, whether the model kept its other abilities. Progress is measured on the target task.",
+    correct: false
+  },
+  {
+    text: "The recovery rate on held-out problems, measured with the same harness",
+    explain: "Recovery is a second, rougher number. It counts different runs for each model and moves by several points between evaluations.",
+    correct: false
+  }
+]}
+/>
+
+### Q5: How does a Qwen3 model receive a tool result?
+
+<Question
+choices={[
+  {
+    text: "As a separate input to the model, outside the token sequence",
+    explain: "Everything the model sees is text in one sequence.",
+    correct: false
+  },
+  {
+    text: "As text in a tool turn, wrapped in <tool_call> tags",
+    explain: "The <tool_call> tags wrap the model's own calls. Qwen3's template has no separate tool turn.",
+    correct: false
+  },
+  {
+    text: "As text appended to the system prompt, after the tool list",
+    explain: "The system prompt holds the tool descriptions, not the results.",
+    correct: false
+  },
+  {
+    text: "As text in a user turn, wrapped in <tool_response> tags",
+    explain: "Correct. You can check it with tokenizer.apply_chat_template.",
+    correct: true
+  }
+]}
+/>
+
+### Q6: In the running example, which part executes the code in a run_python call?
+
+<Question
+choices={[
+  {
+    text: "The model, which runs the code it writes inside the tool call",
+    explain: "The model only writes the call as text. It can't run anything.",
+    correct: false
+  },
+  {
+    text: "vLLM, which parses the tool call and runs it next to the model",
+    explain: "vLLM's tool-call parser only turns the model's text into a tool call. The environment runs the code.",
+    correct: false
+  },
+  {
+    text: "The environment, which keeps a live Python session per rollout",
+    explain: "Correct. It keeps the state, runs the code and, at the end, the tests.",
+    correct: true
+  },
+  {
+    text: "The harness, the solve_one function in evaluate.py",
+    explain: "The harness passes the call on and adds the result to the conversation, but the environment runs the code.",
+    correct: false
+  }
+]}
+/>
+
+### Q7: Two evaluations of the same model gave 0.47 and 0.50. Later, a trained model scores 0.53. Which two of these help you tell whether that's a real improvement?
+
+<Question
+choices={[
+  {
+    text: "Evaluating on a smaller set of hard problems that separate the models",
+    explain: "Fewer problems make the score noisier, because the luck of which problems you drew matters more.",
+    correct: false
+  },
+  {
+    text: "Evaluating both models in the same job, on the same problems",
+    explain: "Correct. Then the problems, the settings and the package versions are the same, and only the model changes.",
+    correct: true
+  },
+  {
+    text: "Comparing the training rewards logged at the end of each run instead",
+    explain: "The training reward jumps around from step to step. Held-out problems give a clearer signal.",
+    correct: false
+  },
+  {
+    text: "Running every problem several times and averaging, like --num-samples 3",
+    explain: "Correct. More rollouts per problem make the score steadier.",
+    correct: true
+  }
+]}
+/>
+
+### Q8: Your baseline run prints this line. What does the 30.1% measure?
+
+```text
+[eval] Qwen/Qwen3-1.7B: 385/771 runs hit a tool error, 116 of them still passed every test (30.1%)
+```
+
+<Question
+choices={[
+  {
+    text: "Of all 771 runs, the share that hit a tool error and then passed every test",
+    explain: "116 out of 771 would be about 15%. The 30.1% is taken over the 385 runs with a tool error.",
+    correct: false
+  },
+  {
+    text: "Of the 385 runs with a tool error, the share that passed at least one test",
+    explain: "A run only counts as recovered if it passes every hidden test, not just some of them.",
+    correct: false
+  },
+  {
+    text: "Of the 385 runs with a tool error, the share that passed every test",
+    explain: "Correct. 116 out of 385 is 30.1%, the recovery rate the later units compare against.",
+    correct: true
+  },
+  {
+    text: "Of the 385 runs with a tool error, the share fixed on the very next turn",
+    explain: "The script doesn't track when the error was fixed. It only checks the final function against the tests.",
+    correct: false
+  }
+]}
+/>

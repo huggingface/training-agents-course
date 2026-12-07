@@ -1,0 +1,123 @@
+# Hands-on: measure your baseline
+
+In this exercise you measure how well Qwen3-1.7B solves held-out MBPP problems before any training. The units that train this model evaluate the base model again next to the trained one, and this run shows you what to expect from it.
+
+## What the script does
+
+The evaluation script, [`scripts/unit1/evaluate.py`](https://github.com/huggingface/training-agents-course/blob/main/scripts/unit1/evaluate.py) in the course repository, does four things for each model:
+
+1. Serves the model with vLLM, a fast inference server for LLMs.
+2. Starts the coding environment, a small server that gives each run its own live Python session, inside the same job.
+3. For each of the 257 problems in MBPP's `test` split, opens a fresh session and runs the agent loop: call the model, run any `run_python` call it makes, return the output, up to six turns.
+4. Runs the problem's tests in that same session, the example one included, and records the fraction that pass.
+
+The `solve_one` function is the whole harness of our agent. Here it is, slightly shortened (the statistics it records and the cleanup are left out):
+
+```python
+def solve_one(client, model, problem, args):
+    env = CodingEnv(base_url=args.env_url, message_timeout_s=300).sync()
+    env.reset()  # a fresh Python session for this rollout
+    messages = [{
+        "role": "user",
+        "content": TASK_TEMPLATE.format(task=problem["prompt"], example_test=problem["test_list"][0]),
+    }]
+    for _ in range(args.max_turns):  # up to six turns
+        response = client.chat.completions.create(
+            model=model,
+            messages=messages,
+            tools=TOOLS,
+            temperature=args.temperature,
+            max_tokens=args.max_tokens,
+            extra_body={"chat_template_kwargs": {"enable_thinking": args.enable_thinking}},
+        )
+        message = response.choices[0].message
+        messages.append(message.model_dump(exclude_none=True))
+        if not message.tool_calls:  # a final answer ends the rollout
+            break
+        for call in message.tool_calls:
+            try:
+                code = json.loads(call.function.arguments)["code"]
+                result = env.step(CodeAction(code=code))  # the environment runs the code
+                output = (result.observation.stdout or "") + (result.observation.stderr or "")
+                if not output.strip():
+                    output = f"(no output, exit_code={result.observation.exit_code})"
+            except Exception as e:
+                output = f"(tool error: {type(e).__name__})"
+            messages.append({"role": "tool", "tool_call_id": call.id, "content": output[:1000]})
+    for imp in problem["test_imports"]:
+        env.step(CodeAction(code=imp))
+    passed = 0
+    for test in problem["test_list"]:  # every test, in the same session
+        result = env.step(CodeAction(code=test))
+        passed += int(result.observation.exit_code == 0)
+    return passed / len(problem["test_list"])
+```
+
+`TASK_TEMPLATE` and `TOOLS`, the scaffolding, are defined at the top of the script.
+
+## Run it
+
+From the root of the course repository, the folder you cloned in [Setup](../unit0/setup):
+
+```bash
+hf jobs uv run \
+  --flavor l4x1 \
+  --timeout 45m \
+  scripts/unit1/evaluate.py \
+  --models Qwen/Qwen3-1.7B \
+  --num-samples 3
+```
+
+`--num-samples 3` runs every problem three times and averages, which gives a steadier number. Add `--print-samples 1` if you also want the logs to show one full trajectory, which you can compare with [Anatomy of an agent trace](./anatomy-of-a-trace). The command prints the job ID (`Job started with ID: ...`) and then streams the logs until the job ends. To get your terminal back instead, add `--detach` after `run` and follow the logs with `hf jobs logs -f <job_id>`.
+
+The command passes no token. The job only downloads a public model and a public dataset, and pushes nothing, so the code the model writes has no token to find.
+
+It takes 10 to 15 minutes on an L4 GPU (`l4x1`, $0.80 per hour), so around $0.20.
+
+You can also hand this page to your code agent. It can read the `.md` version and run the same command. See [Working through the course with your agent](../unit0/onboarding#working-through-the-course-with-your-agent).
+
+
+## What to expect
+
+The job prints a running mean every 25 runs. Near the end come these lines, and the one to look for is `RESULT`:
+
+```text
+[eval] Qwen/Qwen3-1.7B: 2667 model turns, 104 tokens per turn on average, 3 cut at --max-tokens
+[eval] Qwen/Qwen3-1.7B: 385/771 runs hit a tool error, 116 of them still passed every test (30.1%)
+[eval] RESULT Qwen/Qwen3-1.7B: mean fraction of hidden tests passed = 0.4855
+```
+
+What each line means:
+
+- The first line counts **model turns**. With 257 problems run three times, there are 771 runs, each one a rollout. 2,667 model turns over 771 rollouts is about 3.5 turns per rollout, and a turn is about 104 tokens long. "3 cut at --max-tokens" means three turns hit the limit of 2,048 new tokens per turn and were cut off.
+- The second line counts **tool errors**. In about half of the rollouts, at least one `run_python` call returned an error. 30.1% of those rollouts still ended with a function that passed every test, so the model most likely fixed its mistake. The script counts a tool error whenever a tool output contains `Error` or `Traceback`. This is the agent's **recovery** rate, the second number the later units compare. [Evaluating agents](./evaluating-agents#a-second-number-recovery) explains what it does and doesn't measure.
+- The `RESULT` line is the score, the mean fraction of the problems' hidden tests passed.
+
+After them, the job prints a `FINAL COMPARISON` block with one score per model. With a single model there's nothing to compare, so you won't see a `[compare]` line yet. It appears in Unit 2, when you evaluate two models in the same job.
+
+We ran this evaluation five times for Qwen3-1.7B, each with three runs per problem, and got scores between **0.467** and **0.499**, **0.490** on average. Later evaluations gave between 0.465 and 0.511 (0.486 in the output above). The recovery rate was between 25.7% and 35.0% in every evaluation where we measured it. The agent samples at temperature 1.0, so every run gives a slightly different number, as described in [Evaluating agents](./evaluating-agents). If you get something between about 0.46 and 0.52, your run worked. Write down your score and your recovery rate. Units 2 to 4 evaluate the base model again in the same job as each trained model and compare the two there, so this run is a check that your setup works and a reference for what the base model does. Unit 5 measures a new baseline, for its own task and model.
+
+## If something looks wrong
+
+- **Lines like `[eval] retrying a problem after ConnectionClosedError (1/2)`.** The connection to the coding environment dropped, and the script ran that problem again from the start. A few, up to about a dozen in a run, are normal and don't change the score.
+- **The score is far below 0.5.** Run again with `--print-samples 3` and read what the model wrote. If its tool calls are broken, the problem may be in how the model is served rather than in the model. Many turns cut at `--max-tokens` mean the model is writing much longer turns than ours did.
+- **The job fails before it evaluates anything.** Look for "vLLM server ... never came up" in the logs. vLLM is the inference engine that serves the model inside the job, and the script prints its error lines.
+- **You use another model.** The script starts vLLM with the tool-call parser for Qwen3's format (`--tool-call-parser hermes`), which turns the model's text into tool calls. Another model may need a different parser, and your numbers will differ from ours, so compare your trained model against your own baseline.
+
+The [Troubleshooting](../unit0/troubleshooting) page in Unit 0 lists more problems and how to fix them.
+
+> [!TIP]
+> **What if the model thinks first?** Qwen3 can reason step by step before each turn, but the course runs it with thinking turned off. You can see the difference with a run that has thinking on. Thinking turns are much longer, so use a bigger GPU and one run per problem:
+>
+> ```bash
+> hf jobs uv run \
+>   --flavor a100-large \
+>   --timeout 1h \
+>   scripts/unit1/evaluate.py \
+>   --models Qwen/Qwen3-1.7B \
+>   --num-samples 1 \
+>   --enable-thinking \
+>   --max-tokens 8192
+> ```
+>
+> When we ran it, the job took about 30 minutes on an A100, around $1.25. With one run per problem the score went up to **0.586**, and each turn used about 1,190 tokens instead of 104. Thinking makes the model better at the task without any training, and much more expensive to run, which is why the running example keeps it off.

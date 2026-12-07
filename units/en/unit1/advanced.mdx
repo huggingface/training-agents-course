@@ -1,0 +1,40 @@
+# Advanced: going further
+
+This page goes deeper into evaluating agents. You don't need it to follow the course, but it helps when you read papers or evaluate your own agent.
+
+## Template mismatches
+
+In [Anatomy of an agent trace](./anatomy-of-a-trace) you saw that, with thinking turned off, Qwen3's chat template adds an empty `<think>` block to the last assistant turn only. When the agent runs, though, the template puts that empty block at the end of the prompt, right before the model writes each new turn.
+
+This means no single rendering of a multi-turn trace matches, turn by turn, what the model saw while it wrote. When the agent writes its second turn, the prompt shows the first turn without the think block and ends with a new empty one. A training example renders the whole conversation once, so it has to pick one layout:
+
+- **The inference template** gives the empty block to the last turn only. Earlier turns are trained without the block they were written after.
+- **TRL's training template**, the one Unit 2 uses, gives every assistant turn its empty block. The text right before each trained turn then matches what the model saw when it wrote it. Only the history differs, because earlier turns keep a block that the agent's prompt had dropped.
+
+The empty block is masked, so in both cases the model is trained to write the same tokens. Only a few context tokens differ, and it didn't stop our SFT from working (Unit 2). A mismatch matters more when it changes what the model writes or a large part of what it reads, for example thinking on in training and off at inference, a different system prompt or a different tool description. So render the training data with the same options as the agent (here `enable_thinking=False`), and when you switch models, render the same multi-turn conversation with both templates and compare the token ids as well as the text.
+
+## Contamination
+
+A model is **contaminated** on a benchmark when the benchmark's problems, or their solutions, were part of its training data. Its score then measures memory as much as skill.
+
+MBPP was published in 2021, and its problems and solutions are on the public web, so a recent base model may well have seen them during pretraining. We can't rule that out for Qwen3-1.7B. For this course it matters less than it seems, because we compare the same model before and after our own training, and our training never trains on the test split. But it's a reason not to compare our scores with other models' scores on MBPP.
+
+Ways to reduce the problem:
+
+- Check whether the evaluation problems appear in the training data you control, for example by looking for long overlapping text.
+- Use benchmarks built to avoid it, such as ones that only include problems published after the model's training data was collected.
+
+## pass@k and pass^k
+
+In the hands-on you run each problem three times (`--num-samples 3`) and average all the scores into one number. Papers often report numbers that look at the several attempts on each problem separately instead. For these, a rollout counts as a success only if it passes every test (a score of 1.0).
+
+- **pass@k** is the probability that **at least one** of k attempts solves the problem. It became common with code models: if a model gets several tries, how often does one of them work? pass@k grows with k, so a model that is right only sometimes can still score high.
+- **pass^k** is the probability that **all** k attempts solve it. It asks whether the agent is reliable, which is what you need when an agent runs on its own many times. pass^k shrinks with k, and the gap between pass@k and pass^k tells you how inconsistent the agent is.
+
+Both are computed from n ≥ k samples per problem, not by literally running k attempts once. If c of the n samples of a problem succeed, the usual estimates for that problem are pass@k = 1 − C(n−c, k) / C(n, k) and pass^k = C(c, k) / C(n, k), where C(a, b) is the number of ways to choose b items out of a. The reported number is the average over all problems. The pass@k estimate comes from the [Codex paper](https://huggingface.co/papers/2107.03374). Our evaluation script already runs n = 3 samples per problem, so you could compute both for k up to 3. It only prints the mean score, so you'd need to save each run's result per problem first.
+
+## LLM-as-judge
+
+Our agent has a perfect verifier, since tests either pass or they don't. Many tasks have no such check, for example a research summary or a support conversation. A common answer is to ask another model to grade the result, called **LLM-as-judge**, usually with a written rubric.
+
+It works, but judges have known biases: they can prefer longer answers, answers in a certain position, or answers in their own style. To keep a judge honest, check a sample of its grades by hand, give it a precise rubric instead of "rate from 1 to 10", and avoid using the same model as both the agent and the judge.

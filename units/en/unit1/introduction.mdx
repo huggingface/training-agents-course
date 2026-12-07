@@ -1,0 +1,41 @@
+# Introduction
+
+<img src="https://huggingface.co/datasets/training-agents-course/course-images/resolve/main/thumbnails/unit1.png" alt="Unit 1: Foundations" width="100%"/>
+
+When you fine-tune a chat model, each training example is usually one response to a conversation: a response to imitate, a better and a worse response to compare, or a score for a response the model wrote. Training an agent uses the same tools, but an agent's output is a loop instead. It works with tools, such as a web search, an API or a code interpreter. The model asks for a tool, the tool's result comes back, and the model decides what to do next, until the task is done. What comes back depends on what the model did. A coding agent, for example, writes some code, has it run, reads the error and fixes the code before answering. Training has to take that whole sequence into account.
+
+This unit starts with what changes when you train an agent instead of a chat model, and with the key terms the rest of the course uses (model, scaffolding, harness, environment, agent, rollout, trajectory, trace, reward and trainer). People use these words loosely, so we fix one meaning for each.
+
+Then you'll see what an agent trace looks like, both as the messages your code sees and as the tokens the model is trained on, and how to measure an agent so you can tell whether training helped.
+
+At the end, in the hands-on exercise, you'll measure your **baseline**, the score of the model before any training. The units that train this model evaluate it again, in the same job as each trained model, and compare the two there.
+
+## The running example
+
+<!-- Keep in sync with the running example (model, task, tool, harness). If any of them changes, update what this page says about it. -->
+
+The running example is a small coding agent:
+
+- **Model:** [Qwen3-1.7B](https://huggingface.co/Qwen/Qwen3-1.7B), a small open model that already knows how to call tools.
+- **Tasks:** Python problems from [MBPP](https://huggingface.co/datasets/google-research-datasets/mbpp) (Mostly Basic Python Problems), a set of about 1,000 short, entry-level programming tasks. Each one asks for a function and comes with tests, usually three. The prompt shows the first test as an example, and the agent doesn't see the others. The course scripts call them the **hidden tests**, although the first one is in the prompt. Coding is a good test bed because you can check the answer by running tests.
+- **Tool:** `run_python`, which runs code in a live Python session. Functions and variables persist between calls, so the model can write a function, try it and fix it.
+- **Score:** the fraction of the problem's tests that the final function passes, the example one included. With three tests, a problem scores 0, 1/3, 2/3 or 1.
+
+We picked a small task on purpose. Every run is short and cheap, a whole evaluation runs on one small GPU in 10 to 15 minutes, and the score is a plain fraction of tests, so you can see what each training method changes. The price is that most episodes are short: a strong model usually solves an MBPP problem with one tool call and an answer. Agents trained by labs work on far longer tasks. [Kimi K3's report](https://huggingface.co/papers/2607.24653), for example, lists "million-token agentic RL" among its capabilities ([One sandbox per rollout](https://huggingface.co/blog/sergiopaniego/rl-environments-2026) collects what labs report). The methods are the same, and Units 5 and 6 train on the full multi-turn loop, on a longer task where the agent has to explore data files before it answers.
+
+Here are the MBPP problems the agent is evaluated on. Each row has the task description, the reference solution and the tests:
+
+<iframe
+  src="https://huggingface.co/datasets/google-research-datasets/mbpp/embed/viewer/sanitized/test"
+  frameborder="0"
+  width="100%"
+  height="400px"
+></iframe>
+
+Units 2 to 4 train this same agent, so you can compare each method against the base model, evaluated in the same job. Units 5 and 6 move to a task where the later turns matter more, with Qwen3.5-2B answering questions about data files, and measure a new baseline for it. Here is what each unit's method learns from. Don't worry if some of these words are new. Each unit explains its method from the start.
+
+<figure class="image text-center" style="container-type: inline-size;">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit1-five-ways.html" title="Five ways to train an agent, one per unit" width="100%" style="border: 0; height: max(calc(392px - 100cqw * 0.1), min(calc(903px - 100cqw * 0.9), calc((320px - 100cqw) * 9999)), min(calc(656px - 100cqw * 0.2), calc((612px - 100cqw) * 9999)));" loading="lazy"></iframe>
+  <figcaption>Units 2 to 5 each train the agent with a different signal, and Unit 6 changes how the training runs. Units 1 to 4 use Qwen3-1.7B solving Python problems with run_python, and Units 5 and 6 use Qwen3.5-2B answering questions about data files.</figcaption>
+</figure>
+<!-- Video: what this course will teach you -->

@@ -1,0 +1,111 @@
+# Evaluating agents
+
+<!-- Video: measuring an agent -->
+
+The units that train this agent all end by asking whether the model got better. To answer that, you need a measurement you can trust and repeat.
+
+## Measure the task you train on
+
+The agent learns to solve Python problems with a tool, so that's what we measure. It works on unseen problems with `run_python` as in training, and the problem's tests then run on the function it leaves behind. One of those tests is the example shown in the prompt.
+
+The problems are **held out**, from MBPP's `test` split, kept apart from training. A model scored on its training problems looks better than it is. The agent runs in **the same harness as training**, with the same prompt, tool and turn limit, so a change in score comes from the model. In the FineEnvs [multi-harness RL guide](https://huggingface.co/spaces/FineEnvs/multi-harness-rl), the same model solved 62% of 250 data-analysis tasks under one harness and 33% under another (Unit 6 has the details). Each model gets **one number**, the mean fraction of tests passed over 257 problems.
+
+Training on one task can also change what the model does elsewhere, which [Measure what you didn't train on](#measure-what-you-didnt-train-on) covers.
+
+## Noise
+
+The model **samples** each token from its predicted probabilities, and the **temperature** controls how random that choice is. We evaluate at 1.0, the temperature the reinforcement learning units train with, so the score reflects the model as it trains. **Greedy decoding** (temperature 0, always the most likely token) would vary less but measures a different setup, and agent scores still move there. In [On Randomness in Agentic Evals](https://huggingface.co/papers/2602.07150) (Bjarnason, Silva and Monperrus, KTH, 2026), the standard deviation at temperature 0 was above 1.5 points.
+
+### Noise in the score
+
+We evaluated Qwen3-1.7B five times, each on the 257 problems with three rollouts per problem, and got scores between **0.467** and **0.499**. Later evaluations of the same model gave between 0.465 and 0.511. So in this setup, a difference of up to about 0.05 between two evaluations can be noise.
+
+In the simulation below, each evaluation adds its score as a dot, and a slider starts over with 20 new ones. With a handful of problems and one rollout each, the dots spread widely. With all 257 problems and three rollouts each, they stay within about 0.03 of the true level.
+
+<figure class="image text-center" style="container-type: inline-size;">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit1-eval-noise.html" title="How much an evaluation score moves between runs" width="100%" style="border: 0; height: max(419px, min(calc(615px - 100cqw * 0.3), calc((524px - 100cqw) * 9999)));" loading="lazy"></iframe>
+  <figcaption>A simulation, not real runs. Each problem gets a made-up pass rate, 0.49 on average, chosen so that 257 problems with three rollouts each vary about as much as our five real evaluations (the shaded band).</figcaption>
+</figure>
+
+The KTH study shows the same effect at scale. Over 60,000 agent runs on SWE-bench Verified, the score of a single run moved by 2.2 to 6.0 points, so a gain of 2 to 3 points can be noise.
+
+## A second number: recovery
+
+An agent that writes a bug, reads the error and fixes it scores the same as one that was right the first time. To see the difference, the evaluation script prints two more numbers. The share of **runs with a tool error** counts runs where at least one tool call returned an error, 48% to 53% for the base model (369 to 405 of 771). The **recovery rate** is the share of those runs that still passed every test.
+
+Any tool output containing `Error` or `Traceback` counts as an error, including an `assert` the model wrote on purpose to check its code. Only a run that passes every test counts as recovered, so a run that fixed its error but failed one test doesn't. The rate is also counted over different runs for each model, only those with an error. A model that makes fewer errors has fewer runs in the count, often on harder problems where fixing an error is harder. So read the recovery rate next to the share of runs with an error, as the later units do.
+
+### Noise in the recovery rate
+
+The recovery rate moves more than the score because it counts fewer runs, not all 771 but only those with a tool error, about 385 for the base model and fewer, down to about 200, for trained models that make fewer errors. Its **binomial standard error** is the square root of p(1 - p) / n, where p is the rate and n the number of runs. For a rate near 30%, that's about 2.3 points with 390 runs and about 3.2 points with 200. The real standard error is at least that, because the formula assumes independent runs and the three rollouts of a problem aren't. A difference between two evaluations varies about 1.4 times as much as one evaluation, so two evaluations of the same model can differ by 5 points or more in recovery by chance.
+
+## Habits against noise
+
+Compare models on the same problems, in the same job. The evaluation script takes several models (`--models Qwen/Qwen3-1.7B <your-model>`), so package versions and settings match and only the model changes. Anthropic's [A statistical approach to model evaluations](https://www.anthropic.com/research/statistical-approach-to-model-evals) (2024) recommends this kind of paired comparison on the same questions, with several samples per question.
+
+Use enough problems and rollouts. On a handful of problems, the luck of which ones you drew matters more than the model, and running each problem several times (`--num-samples 3`) steadies the score.
+
+Don't judge training from the training reward alone. Each step sees a few problems, some easy and some hard, so the reward jumps around. A fixed set of held-out problems scored every few steps gives a much clearer signal.
+
+## Reading a result
+
+Which rule applies depends on whether the two scores come from the same job.
+
+Between two separate evaluations, in two jobs, a score difference below about 0.05 can be noise, since the base model alone moved that much from one job to the next. A difference in recovery needs about 10 points, more than between two runs of the same model, because a trained model has fewer runs with an error (down to about 200) and its rate moves more. SFT ([Unit 2](../unit2/evaluate)) raised the score by about 0.24, nearly five times the noise. Over our jobs, GRPO on the first turn (Unit 4) scored 0.639 to 0.664 and on-policy distillation (Unit 3) 0.610 to 0.639, so depending on which two evaluations you pair, GRPO comes out level with distillation or up to 0.054 ahead, mostly inside the noise. The hands-on's band of about 0.46 to 0.52 is the same idea applied to one model. It tells you whether a single run of the base model worked.
+
+For two models in the same job, the job-to-job part of the noise is gone, and the 0.05 rule is too coarse. Read the `[compare]` line the script prints for the pair, explained next. For GRPO against distillation in one job, it gives +0.020 with an interval of [-0.002, +0.042], too close to call on those problems.
+
+### Comparing two models in one job
+
+With two or more models in `--models`, the script ends with one `[compare]` line for each pair, in this form:
+
+```text
+[compare] <later model> - <earlier model>: <difference> [<low>, <high>], share of draws above 0 <share>, problems better/worse/tied <better>/<worse>/<tied>
+```
+
+Here is a real one, from the GRPO model of Unit 4 against the base model, on the 257 test problems:
+
+```text
+[compare] /models/grpo - Qwen/Qwen3-1.7B: +0.1582 [+0.1219, +0.1958], share of draws above 0 1.000, problems better/worse/tied 111/31/115
+```
+
+Its parts:
+
+- The **difference** is paired. For each problem, the script averages each model's runs and subtracts the earlier model's score from the later one's. The difference is the average of those per-problem differences, which is the same as the later model's score minus the earlier one's in this job. The order is the order of `--models`, so put the base model first.
+- The brackets hold a **95% interval** for that difference. The script gets it with a **bootstrap**. It draws as many problems as the evaluation has, at random and allowing repeats, averages their differences, and does that 5,000 times. The middle 95% of those 5,000 averages is the interval. It shows how much the difference could change with another set of problems of the same kind.
+- The **share of draws above 0** is the fraction of those 5,000 averages that came out above 0. 1.000 means every draw favored the later model, and a value near 0.5 means the data doesn't pick a side.
+- **Problems better/worse/tied** counts the problems where the later model scored higher, lower or the same. Many ties are normal, since both models solve the easy problems and fail the hardest ones in every run.
+
+If the whole interval is above 0, as in the line above, the later model is better on these problems by more than the luck of which problems were drawn. If the interval includes 0, the difference could be noise. If it's entirely below 0, the later model is worse. The interval is only about the problems and runs in this job, so a gain on these problems doesn't promise the same gain on another task.
+
+## Measure what you didn't train on
+
+Training on a narrow task can make a model worse at things it wasn't trained on. This is called **forgetting**, and keeping those abilities is called **retention**. The coding score can't show it, since it only looks at the task you trained on. So once you have a trained model, also run a general benchmark the training never touched, with the base model in the same job, and read the paired difference as above.
+
+For this course's agent, `scripts/unit1/evaluate_retention.py` does it with [GSM8K](https://huggingface.co/datasets/openai/gsm8k), grade-school math word problems answered in plain text, with no tools. It takes the first 500 problems of the test split, runs each three times at temperature 1.0 with thinking off, as the coding evaluation does, and counts an answer as correct when its final number equals the reference. Put the base model first and your trained model next, mounted as in [Unit 2](../unit2/evaluate):
+
+```bash
+hf jobs uv run \
+  --flavor a100-large \
+  --timeout 1h \
+  -v hf://<you>/qwen3-1.7b-grpo:/models/grpo:ro \
+  scripts/unit1/evaluate_retention.py \
+  --models Qwen/Qwen3-1.7B /models/grpo \
+  --tokenizer Qwen/Qwen3-1.7B
+```
+
+The logs end with an `[eval] RESULT` line per model and a `[compare]` line in the same format as the coding evaluation. The run is optional. Our job with three models took about 15 minutes on an `a100-large` ($2.50 per hour), setup included, so about $0.60.
+
+We ran it with the base model, the SFT model of Unit 2 and the GRPO model of Unit 4 in one job:
+
+| Same job | GSM8K score | Difference with the base model, 95% interval | Problems better/worse/tied |
+|---|---|---|---|
+| Qwen3-1.7B, no training | 0.838 | | |
+| SFT (Unit 2) | 0.796 | -0.042 [-0.061, -0.023] | 41/90/369 |
+| GRPO, first turn (Unit 4) | 0.842 | +0.004 [-0.010, +0.018] | 42/33/425 |
+
+The SFT interval is entirely below 0. Training on the teacher's coding traces cost the model about 4 points on math word problems it never saw in training, with 90 problems worse and 41 better. The GRPO interval includes 0, so on these problems GRPO left the model's math where it was. In the same job, the `[compare]` line of GRPO against SFT gives +0.046 [+0.027, +0.065].
+
+This doesn't make GRPO the better method. SFT gained more on the coding task (Unit 4 has both), and the cost is real too. Which one matters depends on what you'll use the model for. Reinforcement learning is often said to forget less than SFT, because it learns from the model's own answers instead of a teacher's. This measurement fits that idea, but one benchmark and two models can't confirm it, and a longer run, another method or another task can behave differently. So run the check for every model you keep.
+
+GSM8K is one general ability among many. For a model you'll use on other tasks, add benchmarks for those, such as instruction following (IFEval) or general knowledge (MMLU).

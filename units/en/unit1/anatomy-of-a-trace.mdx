@@ -1,0 +1,94 @@
+# Anatomy of an agent trace
+
+<!-- Video: reading an agent trace -->
+
+Before training on traces, it helps to look at one closely. You'll see it twice, first as your code sees it and then as the model sees it.
+
+## The trace as messages
+
+Here is a short, illustrative rollout of our coding agent on an MBPP problem, as a list of chat messages. The tool definition is passed separately.
+
+```python
+tools = [{
+    "type": "function",
+    "function": {
+        "name": "run_python",
+        "description": "Run Python code in the live session. Variables and functions persist across calls.",
+        "parameters": {
+            "type": "object",
+            "properties": {"code": {"type": "string", "description": "The Python code to execute."}},
+            "required": ["code"],
+        },
+    },
+}]
+
+messages = [
+    {"role": "user", "content": "Task: Write a function to find the shared elements from the given two lists.\n\nExample test: assert set(similar_elements((3, 4, 5, 6),(5, 7, 4, 10))) == set((4, 5))"},
+    {"role": "assistant", "content": "", "tool_calls": [{"type": "function", "function": {
+        "name": "run_python",
+        "arguments": {"code": "def similar_elements(a, b):\n    return tuple(set(a) & set(b))\n\nprint(similar_elements((3, 4, 5, 6), (5, 7, 4, 10)))"},
+    }}]},
+    {"role": "tool", "content": "(4, 5)\n"},
+    {"role": "assistant", "content": "The function returns the shared elements."},
+]
+```
+
+The list has three kinds of messages:
+
+- **`user`:** the task.
+- **`assistant`:** what the model produced. Either a tool call, with the tool name and its arguments, or a final answer.
+- **`tool`:** what the environment returned after running the call. The harness adds it to the list.
+
+## The trace as tokens
+
+The model never sees this list. It only sees text. Chat models ship with a **chat template**, a small program in their tokenizer that formats a conversation into the exact text layout the model was trained on. Before training or generation, the chat template turns the list into one string. For Qwen3-1.7B, with thinking turned off as in our running example, it looks like this:
+
+```text
+<|im_start|>system
+# Tools
+
+You may call one or more functions to assist with the user query.
+
+You are provided with function signatures within <tools></tools> XML tags:
+<tools>
+{"type": "function", "function": {"name": "run_python", ...}}
+</tools>
+
+For each function call, return a json object with function name and arguments within <tool_call></tool_call> XML tags:
+...<|im_end|>
+<|im_start|>user
+Task: Write a function to find the shared elements from the given two lists. ...<|im_end|>
+<|im_start|>assistant
+<tool_call>
+{"name": "run_python", "arguments": {"code": "def similar_elements(a, b): ..."}}
+</tool_call><|im_end|>
+<|im_start|>user
+<tool_response>
+(4, 5)
+
+</tool_response><|im_end|>
+<|im_start|>assistant
+<think>
+
+</think>
+
+The function returns the shared elements.<|im_end|>
+```
+
+Four details in this text matter for training:
+
+- **The tools become part of the system prompt.** The model learns which tools exist by reading their description.
+- **A tool call is plain text.** The model writes a JSON object between `<tool_call>` tags, and the harness parses it. If the model writes it wrong, the call fails.
+- **The tool result comes back inside a `user` turn**, wrapped in `<tool_response>` tags. It's part of the sequence, but the model didn't write it.
+- **The template is not uniform across turns.** With thinking turned off, Qwen3's template adds an empty `<think>` block to the last assistant turn only, so the earlier turns here don't look exactly like the prompt the model had when it wrote them. [Advanced](./advanced#template-mismatches) explains why, and what it means for training.
+
+You can reproduce this with `tokenizer.apply_chat_template(messages, tools=tools, tokenize=False, enable_thinking=False)`.
+
+## Which tokens to learn from
+
+<figure class="image text-center">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit1-loss-mask.html" title="One trace, two views: the messages and the text the model sees" width="100%" style="border: 0; height: max(710px, min(731px, calc(739px - (100vw - 320px) * 0.04), calc((1024px - 100vw) * 4000)));" loading="lazy"></iframe>
+  <figcaption>The same trace as chat messages and as the text the model sees. Hover a message to find its text, turn on the tokens, then the loss mask.</figcaption>
+</figure>
+
+Only the assistant turns are the model's own output. When you train on a trace, you want the model to learn to write those turns and to treat everything else (the system prompt, the task, the tool results) as context it reads. This is done with a **loss mask**, which tells training which tokens to learn from and which to skip. Turn on "Loss mask" in the figure above. Of the 321 tokens of this trace, the 79 the model wrote are trained on, and the other 242 are context. The 79 leave out the role headers and the empty think block, which the template writes on its own. Unit 2 shows how TRL builds this mask, in [Training only on the assistant turns](../unit2/completion-only-loss).

@@ -1,0 +1,60 @@
+# Key terms
+
+<!-- Video: agent vs harness vs scaffold -->
+
+Agent vocabulary is still settling, and different projects use the same word for different things. This page fixes one meaning for each term, following the [agent glossary](https://huggingface.co/blog/agent-glossary) post on the Hugging Face blog.
+
+## Running an agent
+
+- **Model:** the LLM. Text in, text out. It can write that it wants to call a tool, but it can't run anything by itself, and it doesn't remember anything between calls.
+- **Scaffolding:** what the model is given to work from. The system prompt, the task prompt, the tool descriptions and the format its answers must follow.
+- **Harness:** the loop that runs the model. It calls the model, passes each tool call on to be executed, adds the result to the conversation and decides when to stop. It also decides what the model sees from earlier steps. Our harness sends back the whole conversation every turn.
+- **Environment:** the world the agent acts in. It keeps the state, executes the tool calls the harness passes to it and can check the final result.
+- **Agent:** the model plus everything around it that lets it act. A common shorthand is *agent = model + harness*, where "harness" is used in a broad sense that includes the scaffolding.
+
+In the running example, each one is a concrete piece of code from the hands-on script:
+
+- the scaffolding is the task prompt (`TASK_TEMPLATE`) and the description of the `run_python` tool (`TOOLS`),
+- the harness is the `solve_one` function in [`scripts/unit1/evaluate.py`](https://github.com/huggingface/training-agents-course/blob/main/scripts/unit1/evaluate.py), about 50 lines of Python that call the model, pass its `run_python` calls to the environment, append the output and repeat, up to six times,
+- the environment is the coding environment server, which gives each rollout its own live Python session, executes the code and runs the problem's tests at the end.
+
+We wrote this harness, so it's a **white box** where we see every prompt, tool call and token. Units 2 to 5 train through a white-box loop, ours or TRL's, and Unit 6 covers training through **black-box** agents like OpenCode, where the trainer only sees the calls they make to the model. A figure in Unit 6 compares the two.
+
+<figure class="image text-center" style="container-type: inline-size;">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit1-white-black-box.html" title="White-box and black-box harnesses" width="100%" style="border: 0; height: 450px;" loading="lazy"></iframe>
+  <figcaption>With our harness the trainer sees and controls every prompt, tool call and token. With a product harness like OpenCode it only sees the requests to the model, through a proxy, and the final result.</figcaption>
+</figure>
+
+Products like Claude Code, Codex, OpenCode or Pi are harnesses in that broad sense, with their own scaffolding built in. When you train, it helps to keep them apart. Changing the scaffolding changes the text the model reads, and changing the harness changes how its turns are run.
+
+When this course talks about training an agent, it means updating the model's weights so that it does better inside its harness. The scaffolding, the harness and the environment don't change. The model learns from what happens when the agent runs, with the tools and the results they return, instead of from single answers.
+
+## Training an agent
+
+The course uses three words for one run of the agent, each in a specific context:
+
+- **Rollout:** running the agent once on one task, from the task to the final answer.
+- **Trajectory:** the record of a rollout, made of the task, every model message and every tool result.
+- **Trace:** a trajectory stored or logged, usually as training data in a dataset. This unit already uses it for the example runs you read, and from Unit 2 on, where trajectories become datasets, the pages mostly say trace.
+
+And a few words for training itself:
+
+- **Reward:** a number that says how good a rollout was. In the running example it's the fraction of the problem's tests passed, the same number this unit calls the score.
+- **Trainer:** the code that takes trajectories, plus a reward or a teacher's probabilities when the method uses them, and updates the model's weights. In this course the trainers come from [TRL](https://huggingface.co/docs/trl).
+
+Other terms, like episode, policy or attempt, are defined where the course first uses them.
+
+## How the terms fit together
+
+Every method in this course has the same shape. Rollouts produce trajectories, and the trainer uses them to update the model's weights. The methods differ in who runs the rollouts and what signal the trainer gets with them:
+
+- **Supervised fine-tuning (Unit 2):** a stronger model runs the rollouts, once, before training. The trainer gets its traces and trains our model to write the same assistant turns. The tests only decide which traces to keep. There's no reward during training, and the traces don't change.
+- **Distillation (Unit 3):** our model writes the text, and a stronger teacher model gives its probability for every token. The trainer moves our model's probabilities towards the teacher's.
+- **Reinforcement learning (Units 4 to 6):** our model generates the rollouts, each one gets a reward, and the trainer makes the rollouts with higher rewards more likely. Then the loop starts again with the updated model. In Unit 4 a rollout is only the model's first turn, which keeps the reward simple, since it only has to run one piece of code. From Unit 5 on it's the full loop, run by the harness in the environment.
+
+The figure starts with the reinforcement learning loop, where most of the terms on this page appear together. Switch to SFT or distillation to see which pieces change.
+
+<figure class="image text-center" style="container-type: inline-size;">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit1-training-loop.html" title="How the pieces fit together during training" width="100%" style="border: 0; height: calc(619px - 100cqw * 0.15);" loading="lazy"></iframe>
+  <figcaption>The loop for reinforcement learning. In supervised fine-tuning the rollouts come from a stronger model and there's no reward. In distillation a teacher's token probabilities take the place of the reward.</figcaption>
+</figure>
