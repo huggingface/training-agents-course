@@ -1,0 +1,10 @@
+- title: "0. Welcome to the course"
+  sections:
+  - local: unit0/introduction
+    title: "Welcome to the Training Agents course"
+  - local: unit0/onboarding
+    title: "Onboarding"
+  - local: unit0/setup
+    title: "Setup"
+  - local: unit0/troubleshooting
+    title: "Troubleshooting"

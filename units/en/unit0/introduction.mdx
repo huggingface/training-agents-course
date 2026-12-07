@@ -1,0 +1,86 @@
+# Welcome to the Training Agents course
+
+<img src="https://huggingface.co/datasets/training-agents-course/course-images/resolve/main/thumbnails/unit0.png" alt="Unit 0: Welcome to the course" width="100%"/>
+
+This course covers how language models are trained after pretraining to follow instructions and solve tasks, a stage called **post-training**. Its three main methods, supervised fine-tuning, distillation and reinforcement learning, are used to train chat models and agents alike.
+
+We use an agent as the running example. In Units 1 to 4 you'll take a small open model and train it to solve Python problems with a tool that runs code, measuring each time whether it got better. Units 5 and 6 train a slightly larger model to answer questions about data files, a task where the agent has to look at the data over several turns before it answers. Some parts of training get harder with an agent, because the model works over several turns, part of what it reads comes from tools, and it only finds out at the end whether it solved the task. The later units focus on those parts.
+
+## Why train your own agent
+
+Often you don't need to. If a frontier model in an agent harness already solves your task at a cost you accept, start there. Training a small model of your own pays off in three cases. The data can't leave your machines, for privacy or because the agent has to run locally, so you need a model you can run yourself. You run the agent so often that the price per token of a large model adds up, and a small model is much cheaper to serve. Or the task is narrow, and a small model trained on it can match or beat a larger general model on that task. Training has its own costs: data, compute, and evaluations to check the model got better on your task without [getting worse elsewhere](../unit1/evaluating-agents#measure-what-you-didnt-train-on), which this course shows you how to measure.
+
+## Is this course for you?
+
+- **You want to understand post-training in general.** Units 1 to 4 cover it (supervised fine-tuning, distillation and reinforcement learning), and what you learn there applies to any language model, not only agents.
+- **You already know post-training and want the agent side.** You can skim Units 1 to 4 and focus on Units 5 and 6, which cover RL environments and training through agent harnesses, and on the final project in Unit 7.
+- **You want to build or use agents, without training the model.** Other Hugging Face courses cover that, such as the [Context Course](https://huggingface.co/learn/context-course) for getting more out of code agents, or the [Agents Course](https://huggingface.co/learn/agents-course).
+
+## What you'll learn
+
+| Unit | Topic | What you'll learn |
+|------|-------|-------------------|
+| **Unit 0** | Welcome | Course overview, onboarding, setup |
+| **Unit 1** | Foundations | What it means to train an agent, how to read a trace, how to evaluate an agent |
+| **Unit 2** | SFT on agent traces | Teaching a model by copying traces from a stronger one |
+| **Unit 3** | Distillation | Learning from a teacher's tokens or probabilities |
+| **Unit 4** | RL with GRPO | Learning from a score on the model's own answers |
+| **Unit 5** | RL environments | Learning from acting in an environment over several turns, on data-analysis tasks |
+| **Unit 6** | Harnesses and scale | Training asynchronously, one sandbox per rollout, and training through a real agent's harness |
+| **Unit 7** | Final project | Train Qwen3.5-2B on the data-analysis tasks with any method from the course and submit it for the Final certificate |
+
+Units 0 to 2 are out now. Units 3 to 7 are coming soon, and the course organization's page on the Hub announces each one when it's published.
+
+## Prerequisites
+
+This course assumes you know how LLMs work. Having fine-tuned one helps but isn't required. If fine-tuning is new to you, the [LLM Course](https://huggingface.co/learn/llm-course) covers it in the chapters on fine-tuning and on building reasoning models. You'll also need:
+
+- Python and the command line
+- A Hugging Face account ([hf.co/join](https://hf.co/join))
+
+You don't need to be a post-training expert. Every unit starts from the concepts, and the more advanced material lives in optional "Advanced" pages.
+
+## How to run the hands-on exercises
+
+Every hands-on exercise is a script that runs on [HF Jobs](https://huggingface.co/docs/hub/jobs), on Hugging Face hardware, so you don't need a GPU of your own. It needs credits on your account. Doing every exercise in Units 1 to 6, with its evaluation, costs about $21 to $22.50. Roughly, per unit:
+
+| Unit | What you run | Approximate cost | Approximate job time | Study time |
+|---|---|---|---|---|
+| 0 | a test job on a CPU | less than a cent | a few minutes | about 1 hour |
+| 1 | evaluate the base model | $0.20 | 10 to 15 minutes | 3 to 4 hours |
+| 2 | generate traces with a teacher, SFT, evaluate | $2.60 (about $0.90 if you use our traces) | about 1 hour (about 40 minutes with our traces) | 3 to 4 hours |
+| 3 | on-policy distillation, evaluate | $1.40 | about 1 hour | 3 to 4 hours |
+| 4 | GRPO, evaluate | $1.90 to $2.50 | 1 to 1.5 hours | 4 to 5 hours |
+| 5 | GRPO over episodes in an environment, evaluate | $5.50 to $7 (about $7 to $8.50 with the first-turn control) | 2 to 3 hours (up to about 3.5 hours with the first-turn control) | 5 to 6 hours |
+| 6 | async GRPO on two GPUs, evaluate | $9 | about 1.5 hours | 5 to 6 hours |
+| 7 | final project, your own training run and evaluation | about $8 to $16.50 | 1 to 3 hours per run with its evaluation | 6 hours or more, as you like |
+
+The job time is how long the jobs of each unit run, from the times on its hands-on and evaluation pages. You don't have to watch a job while it runs. The study time covers reading the pages, the quiz, running the hands-on and reading its results, and some of the further reading at the end of each unit. At about 4 to 6 hours a week, that's roughly one unit a week, so about two months for the whole course with the project. Go faster or slower as you like, the course stays online.
+
+Each hands-on page gives the cost of its own run. If you repeat a run or try the optional ones, add their cost. You can launch the exercises yourself or have your code agent launch them. The [onboarding page](./onboarding) explains both, and how HF Jobs works.
+
+Reading the course and answering the quizzes cost nothing, and neither do the trace datasets we published, which you can browse on the Hub. Every hands-on page also shows what the job prints and the numbers we got, so you can follow a unit without running it. Only the jobs need credits. Reaching the Fundamentals certificate, after Unit 4, costs about $6.50 in jobs.
+
+## How to navigate this course
+
+The core units follow the same shape: an introduction, concept pages, a hands-on exercise, an evaluation against the base model in the same job, a short quiz to check yourself, optional advanced pages and a conclusion that leads to the next unit.
+
+The course grew out of a [series of livestreams on training agents](https://www.youtube.com/playlist?list=PLo2EIpI_JMQvQZm-kVlz4wY1vWF0LBcf5). Those livestreams, and the talks and articles behind the course, are linked where they're relevant, and the rest are listed in a "Go deeper" section at the end of each unit.
+
+## Certification
+
+The course has two certificates. Both check a model you trained. The quizzes at the end of each unit don't count toward them and are there for you to check yourself.
+
+- **Fundamentals**, after Unit 4. Submit a model you trained in Units 2 to 4 from `Qwen/Qwen3-1.7B`, with SFT, distillation or GRPO. The course scripts push a full model. The Unit 2 script's `--lora` option merges the adapter before pushing, so it pushes a full model too. The repo is private, and the certificate needs a public repo in your own account. Unit 4 shows how to make it public. You log in with your Hugging Face account and give the repo and the gain over the base model from your own evaluation. We then evaluate the model again on MBPP problems the course never uses, together with the base model in the same job. It passes when its gain over the base model is at least 0.03 and the 95% interval of that gain is above 0. The certificate page of Unit 4 explains the rule. You get the result in about an hour, and you can have up to three evaluations in any 24 hours.
+- **Final**, after the final project in Unit 7. Submit a model trained from `Qwen/Qwen3.5-2B` on the data-analysis tasks of Units 5 and 6, and we evaluate it on hidden tasks. Unit 7 explains the rules and how a model passes: a clear gain over the base model, evaluated in the same job.
+
+## Meet your instructors
+
+- **Sergio Paniego**, ML Engineer at Hugging Face ([Hugging Face](https://huggingface.co/sergiopaniego), [X](https://x.com/sergiopaniego), [LinkedIn](https://www.linkedin.com/in/sergio-paniego-blanco))
+- **Ben Burtenshaw**, ML Engineer at Hugging Face ([Hugging Face](https://huggingface.co/burtenshaw), [X](https://x.com/ben_burtenshaw), [LinkedIn](https://www.linkedin.com/in/ben-burtenshaw))
+
+
+## Connect with the community
+
+- **Discord**: the `#courses` channel of the [Hugging Face Discord](https://discord.gg/huggingface)
+- **Report issues**: [GitHub issues](https://github.com/huggingface/training-agents-course/issues) for course content bugs

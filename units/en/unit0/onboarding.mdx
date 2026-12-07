@@ -1,0 +1,59 @@
+# Onboarding
+
+Before the first unit, you need a few accounts and tools. This page explains what each one is for. The next page, [Setup](./setup), installs them and checks that everything works.
+
+## A Hugging Face account
+
+You'll use the [Hugging Face Hub](https://huggingface.co) to download models and datasets, run training jobs, store your trained models and look at training curves. If you don't have an account yet, create one at [hf.co/join](https://hf.co/join).
+
+Then follow the [course organization](https://huggingface.co/training-agents-course) on the Hub, with the **Follow** button on its page. That's how you sign up for the course: what the organization publishes shows up in your Hub feed, and it's where the course's datasets, models and certificates live.
+
+## Where the exercises run
+
+Training a model, even a small one, needs a GPU. In this course you run the exercises on [HF Jobs](https://huggingface.co/docs/hub/jobs), which runs a script on Hugging Face hardware and stops when the script ends. You don't need a GPU of your own.
+
+A few things to know before you start:
+
+- **Jobs need credits.** They're available to any account with a positive [credit balance](https://huggingface.co/settings/billing). The monthly compute credits included with a [PRO subscription](https://huggingface.co/docs/hub/pro) also count towards it.
+- **You pay per minute** of hardware, only while the job is starting or running. Prices are on the [pricing page](https://huggingface.co/docs/hub/jobs-pricing). For example, an A100 (`a100-large`) costs $2.50 per hour, and a basic CPU (`cpu-basic`) costs $0.01 per hour.
+- **Set a timeout.** Every command in the course passes `--timeout`, so a job that hangs doesn't keep running. You can also stop a job at any time with `hf jobs cancel <job_id>`.
+
+Each hands-on page tells you which hardware the exercise uses and roughly what it costs.
+
+## Trackio: where training curves live
+
+While a model trains, you want to watch numbers like the loss or the reward go up or down. The course uses [Trackio](https://huggingface.co/docs/trackio), a lightweight experiment tracker. TRL trainers can log to it directly.
+
+Trackio can show the dashboard on your machine, or publish it to a Space on the Hub so you can follow a job running on HF Jobs. On its own, Trackio creates that Space public. The course training scripts create it private instead, like the model repo. They log to Trackio only when you pass `--trackio-space-id` with the name of a Space in your account, for example `<you>/training-agents-course-trackio`. The first time, use a name that doesn't exist yet, because a Space that already exists keeps its visibility. The later units log to the same Space. Unit 2 shows the full command.
+
+## Who launches the exercises
+
+Every hands-on exercise can be run in two ways:
+
+- **You run it**, copying the commands from the page.
+- **Your code agent runs it.** You point it to the page, and it launches the job, follows it and reports the result. Each page tells you what result to expect, so you can check what the agent did.
+
+Any code agent that can run shell commands can do this. Four common choices:
+
+- **[Claude Code](https://claude.ai/code)** and **[Codex](https://developers.openai.com/codex)**, made by Anthropic and OpenAI and meant mainly for their own models. They usually need a paid subscription or an API key.
+- **[OpenCode](https://opencode.ai)** and **[Pi](https://github.com/earendil-works/pi)**, open source agents that work with different model providers.
+
+Your agent doesn't need anything extra to follow the course. It can use the `hf` CLI and read the course pages and the Hugging Face docs. The [setup page](./setup) shows an optional skill that teaches it the `hf` commands.
+
+### Working through the course with your agent
+
+Your agent can read the course itself. Every page is also available as plain Markdown, which is easier for an agent to read. The **Copy page** button at the top right of each page copies it, or you can add `.md` to the end of the page's URL. The course also has an index of all its pages at [`llms.txt`](https://huggingface.co/learn/training-agents-course/llms.txt). The Hugging Face documentation works the same way, for example the [TRL docs](https://huggingface.co/docs/trl/llms.txt).
+
+Some ways to use this. They're examples, so phrase them however works best with your agent:
+
+- **Run an exercise:** *"Read https://huggingface.co/learn/training-agents-course/unit1/hands-on.md and run the exercise on HF Jobs. Ask me before launching any paid job and tell me its estimated cost. Follow the job and tell me the final score. Never read, print or copy my HF token."*
+- **Adapt an exercise:** *"Read the Unit 1 hands-on and run it with a different small model. Tell me what you had to change. Never read, print or copy my HF token."*
+- **Ask about the content:** *"Read Unit 1 and explain the difference between a harness and the scaffolding, using the course's running example."*
+
+Your agent can run the exercises for you (we tested it with the Unit 1 hands-on). Read the concept pages yourself, and let the agent handle the commands while you focus on why each method works.
+
+## Getting help
+
+- **When a job fails**: the [Troubleshooting](./troubleshooting) page lists common problems with jobs and how to fix them.
+- **Discord**: the `#courses` channel of the [Hugging Face Discord](https://discord.gg/huggingface)
+- **Course content bugs**: open an issue in the [course repository](https://github.com/huggingface/training-agents-course/issues).
