@@ -62,7 +62,7 @@ This checks the `validation:` block of `openenv.yaml` (reward range, resources, 
 <details>
 <summary>Runtime validation</summary>
 
-`--level runtime` builds the image with Docker and replays the episode in `validation/runtime.json` (declared under `execution:` in `openenv.yaml`, or the checks are skipped). It checks, among other things, that the reward stays in range, that sessions don't share state and that the same actions give the same result. All pass for `table_env`. See the [CLI reference](https://huggingface.co/docs/openenv/reference/cli) and [Check each task before training](./advanced#check-each-task-before-training).
+`--level runtime` builds the image with Docker and replays the episode in `validation/runtime.json` (declared under `execution:` in `openenv.yaml`, or the checks are skipped). It checks, among other things, that the reward stays in range, that sessions don't share state and that the same actions give the same result. All pass for `table_env`. See the [CLI reference](https://openenv.github.io/OpenEnv/main/reference/cli) and [Check each task before training](./advanced#check-each-task-before-training).
 
 </details>
 
@@ -99,4 +99,4 @@ The class you pass to `environment_factory` wraps your client, like `DataEnv` on
 - Make sure the environment never gets your tokens. If it runs real Python, it needs a sandbox like the one on the [OpenEnv page](./openenv#what-runs-the-code).
 - Run one server per training job, or make sure a shared one can take your sessions. Each rollout holds one session for its whole episode, and the server refuses sessions beyond `max_concurrent_envs` (8 here, and `MAX_CONCURRENT_ENVS`, 64 by default, in the data-analysis environment). Raise it only if sessions keep their state apart.
 
-The OpenEnv docs have a [full guide to building an environment](https://huggingface.co/docs/openenv/guides/first-environment), and [the OpenEnv organization](https://huggingface.co/openenv) has many to start from.
+The OpenEnv docs have a [full guide to building an environment](https://openenv.github.io/OpenEnv/main/guides/first-environment), and [the OpenEnv organization](https://huggingface.co/openenv) has many to start from.
