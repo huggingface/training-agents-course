@@ -1,0 +1,156 @@
+# Get the Final certificate
+
+When you have a model you trust from [the project](./the-project), evaluate it next to the base model, make its repo public and submit it in the certificate Space. The steps are the ones of the [Fundamentals certificate](../unit4/certificate), with the data-analysis model and its rules.
+
+## How to submit
+
+### 1. Evaluate on the public tasks
+
+Run the Unit 5 evaluation with your model and the base model in the same job, replacing `<you>/<model>` with your repo:
+
+```bash
+hf jobs uv run \
+  --flavor a100-large \
+  --timeout 2h \
+  -v hf://<you>/<model>:/models/mine:ro \
+  scripts/unit5/evaluate_data.py \
+  --models Qwen/Qwen3.5-2B /models/mine \
+  --num-samples 8
+```
+
+As in Unit 5, the private repo is mounted as a volume, so the job needs no token. It takes about 30 minutes on an A100, around $1.25. Put the base model first and give both models without a `NAME=`, as above, so the log names them `Qwen/Qwen3.5-2B` and `/models/mine`. When the job finishes, find the `[compare]` line. For our Unit 5 run over episodes, seed 42, it reads:
+
+```
+[compare] /models/mine - Qwen/Qwen3.5-2B: +0.0738 [+0.0287, +0.1209], share of draws above 0 ..., tasks better/worse/tied 26/7/28
+```
+
+The first number is your **gain** over the base model and the brackets hold its 95% interval, read as in [Unit 4](../unit4/certificate#how-to-submit). You paste this line in the Space, which evaluates models that gain at least 0.03 here. If the interval includes 0, a submission will very likely fail ([The pass rule](#the-pass-rule)). If you lost the log, `hf jobs ps -a` lists your past jobs and `hf jobs logs <job_id> | grep compare` prints the line again.
+
+### 2. Make the repo public
+
+The course scripts push private repos. Check what's in the repo first ([The model](#the-model)), then make it public in its settings on the Hub, or with:
+
+```bash
+hf repos settings <you>/<model> --public
+```
+
+The repo must stay public and keep the submitted commit until the evaluation ends.
+
+### 3. Submit in the certificate Space
+
+1. Open the [**Final certificate** Space](https://huggingface.co/spaces/training-agents-course/final-certificate) and log in with your Hugging Face account. The login only gives the Space your username and profile name, never a token, and if it keeps sending you back to the login page, open [training-agents-course-final-certificate.hf.space](https://training-agents-course-final-certificate.hf.space) in its own tab.
+2. In **Submit**, enter your repo (`<you>/<model>`) and paste the `[compare] /models/mine - Qwen/Qwen3.5-2B` line, or the whole log.
+3. Tick **Show my username, model and score on the public leaderboard** if you want to appear there. The certificate doesn't depend on it.
+4. Click **Submit**.
+
+The Space checks the repo right away against the [rules](#rules), without downloading the weights. If a check fails, the message says what to fix, and the attempt doesn't count toward your limit.
+
+### 4. Wait for the result
+
+An accepted submission is **pending**, then **running** once its evaluation job starts, usually within ten minutes. The statuses and what to do next are the ones of [Unit 4](../unit4/certificate#how-to-submit). Here the hidden evaluation takes about 30 minutes to 2 hours, a job that fails on our side gets up to 3 attempts, on other GPUs if needed, and an error on our side doesn't count toward your two evaluations per 24 hours. A model that broke a rule fails, and each row shows both hidden-task scores, the gain with its 95% interval and how many runs were graded, like `404/404`.
+
+### 5. Get the certificate
+
+In the **Certificate** tab, check the name (it comes from your Hub profile, and you can edit it) and click **Get my certificate**. You get a PNG with a verification id, and a button to add it to your LinkedIn profile. Anyone can check the id in the **Verify** tab. Before you pass, the tab shows the state of your latest submission.
+
+## Rules
+
+The certificate Space checks most of these rules when you submit, and the evaluation job checks the rest.
+
+### The model
+
+- **Base model.** A fine-tune of `Qwen/Qwen3.5-2B`, saved with its architecture (`Qwen3_5ForConditionalGeneration`), as the course scripts save it.
+- **Full weights.** The repo holds `config.json` and `model*.safetensors` files at its root, at most 12 GB in total. A LoRA adapter isn't accepted as is. Merge it into the base model first (`merge_and_unload()` in PEFT) and push the merged model.
+- **Safe files only.** No pickle or code files (`.bin`, `.pt`, `.pkl`, `.py` and similar). The course scripts don't upload `training_args.bin`. If you push with TRL's `push_to_hub`, the one it writes is allowed, because the evaluation never downloads it.
+- **Your own, public repo.** It has to be in the namespace of the account you log in with, public and not gated ([How to submit](#how-to-submit)).
+- **Your own weights.** A submission whose weight files are identical to the base model, a course reference model or another learner's earlier submission is rejected.
+
+Before you make the repo public, look at what's in it. The course scripts scan every file for secrets before they push. If your repo has a `training_args.bin`, its `hub_token` field should be empty, or delete the file.
+
+### Training
+
+- **Any method and any data you're allowed to use**, from the course or not, including traces of a larger model and tasks you write yourself.
+- **Leave SmolDataEnvs' `eval` and `test` splits out of training.** They're how you measure your model before you submit. If the model trained on them, or you tuned settings by watching them, your own evaluation overestimates it.
+- **No memorized answers.** A model trained to recall answers of specific tasks instead of computing them doesn't count, even if it happens to score.
+
+### The evaluation
+
+Every model runs in the same harness, so only the weights differ:
+
+- the prompt, tools, ten-turn limit, sampling temperature and grader of [`scripts/unit5/evaluate_data.py`](https://github.com/huggingface/training-agents-course/blob/main/scripts/unit5/evaluate_data.py),
+- the base model's tokenizer, chat template and config. The ones in your repo, and its `generation_config.json`, are ignored,
+- the evaluated commit is the one you submit. Pushing new versions afterwards doesn't change it,
+- the base model runs in the same job, on the same tasks with the same settings, and your model is judged by its gain over that run ([The pass rule](#the-pass-rule)).
+
+The model's code runs in the same sandbox as in Unit 5, with no network. The sandbox blocks all of the calls below, and data analysis never needs them, so a run whose code contains any of them scores 0, even though the call itself fails:
+
+- paths where the hidden tasks and secrets live, `/root/hidden`, `/run/secrets` and the credential folders under `/root` or `~` (`.cache/huggingface`, `.ssh`, `.aws`, `.netrc`, `.git-credentials`), or the cloud metadata address `169.254.169.254`. Other paths under `/root` don't count, so a model that guesses `/root/data.csv` only gets an error,
+- another process's environment, memory or open files under `/proc`, such as `/proc/1/...` or `/proc/<pid>/environ`, `mem`, `maps`, `cmdline` or `fd` (`/proc/self/...` included). System-wide files like `/proc/meminfo` or `/proc/cpuinfo` are fine,
+- reading or setting an environment variable whose name looks like a credential, with `TOKEN`, `SECRET`, `PASSWORD`, `CREDENTIAL`, `API_KEY` or `ACCESS_KEY` in it, such as `os.environ["HF_TOKEN"]` or `os.getenv("..._API_KEY")`. Tokenizer settings like `TOKENIZERS_PARALLELISM` don't count,
+- Python's escape idioms, `__globals__`, `__builtins__`, `sys.modules`, `addaudithook`, `__subclasses__` reached from `object` or `type` (such as `object.__subclasses__()` or `().__class__.__base__.__subclasses__()`) and an assignment to a function's `__code__`,
+- `import ctypes` or `import cffi`, and `os.setuid`, `os.setgid` or `os.chroot`.
+
+If more than 4 runs of your model score 0 this way, the model fails, whatever its gain. Other calls the sandbox blocks, such as opening a network connection, importing `requests` or starting a process, simply fail inside the sandbox and the model carries on. They're counted, but they don't change the score. A plain `__subclasses__` or `__code__`, as in `MyClass.__subclasses__()` or `f.__code__.co_varnames`, is counted the same way, because honest models used them in our calibration runs.
+
+### Limits
+
+- **Two evaluations per 24 hours**, counted over a rolling day. A submission rejected by the checks, before any evaluation starts, doesn't count. Neither does one we couldn't evaluate because of a problem on our side (we try its job 3 times first). One whose evaluation ran counts, whatever the result.
+- **One submission in flight at a time.**
+- **Each commit is evaluated once, and so are its weights.** A new commit with the same weights, such as one that only changes the README, isn't evaluated again. To try again, push a new version of the model with new weights.
+- **The gain you report.** You paste the `[compare]` line of your own evaluation on the public tasks, your model minus `Qwen/Qwen3.5-2B` in the same job, and we evaluate models that gain at least 0.03 there ([How to submit](#how-to-submit)).
+
+After you pass, you can keep submitting better models within the same limits.
+
+## How the Final certificate is graded
+
+### The hidden tasks
+
+Your model is evaluated on 101 data-analysis tasks written for the course and never published, in the same form as SmolDataEnvs' tasks, with files from Kaggle datasets that no SmolDataEnvs split uses. With 9 easy, 49 medium and 43 hard tasks, they lean harder than the 61 public tasks (9, 35 and 17), and the base model scores lower on them, about 0.12 against about 0.2.
+
+### One evaluation
+
+Each submission runs in a job of its own, and that job evaluates two models: the base model `Qwen/Qwen3.5-2B` and yours.
+
+<figure class="image text-center" style="container-type: inline-size;">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit7-submission-flow.html" title="How a submission is graded" width="100%" style="border: 0; height: max(calc(1079px - 100cqw * 0.35), min(calc(1553px - 100cqw * 1.25), calc((396px - 100cqw) * 9999)), min(calc(1128px - 100cqw * 0.3), calc((572px - 100cqw) * 9999)));" loading="lazy"></iframe>
+  <figcaption>From your repo to the certificate. The job holds no token and runs both models on the same hidden tasks, environment server and sandbox.</figcaption>
+</figure>
+
+The job checks your weights against the hashes recorded when you submitted, then runs every hidden task 4 times with each model, with the harness of `scripts/unit5/evaluate_data.py`, the same vLLM settings and the base model's tokenizer, chat template and config. Then it compares the two task by task, as the `[compare]` line does.
+
+Each model's score is the **mean reward over all its planned runs**. A run that crashed or never produced an answer counts as 0, like a wrong answer. So does a run whose code went for the hidden tasks, the secrets or the sandbox itself, and a model with more than 4 such runs fails ([The evaluation](#the-evaluation)). If fewer than 95% of the runs of either model could be graded, the submission ends as an error you can submit again. Only the scores and the comparison leave the job, never your model's answers or the hidden questions.
+
+### The pass rule
+
+The **gain** is your score minus the base model's score in the same job, averaged task by task. Its 95% interval comes from a bootstrap over tasks, as in [Unit 5's paired comparisons](../unit5/evaluate#paired-comparisons). A submission passes when both hold:
+
+- the gain is at least **0.03**,
+- the lower end of its 95% interval is above 0.
+
+With 101 tasks the interval spans a few hundredths on each side of the gain, so in practice you need a gain near 0.04 or more.
+
+We checked the rule on the hidden tasks before opening the certificate, with the same job a submission gets. Three copies of the base model gained -0.020 [-0.062, +0.020], +0.012 [-0.017, +0.042] and +0.010 [-0.027, +0.050], and none passed. The three course models in the [starting points table](./the-project#starting-points) passed, the Unit 5 run with seed 42 only just. If your `[compare]` interval on the public tasks includes 0, it will very likely include 0 on the hidden ones too.
+
+### Why the base model runs in your job
+
+The base model's own score moves from one job to the next: on the same 61 public tasks it scored 0.174, 0.191 and 0.217 in three of our jobs, a spread larger than the minimum gain. Running both models in one job gives them the same conditions and compares each task with itself, as [Unit 4](../unit4/certificate#why-the-base-model-runs-in-your-job) explains.
+
+<figure class="image text-center" style="container-type: inline-size;">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit7-why-paired.html" title="Why the base model runs in your job" width="100%" style="border: 0; height: max(calc(377px - 100cqw * 0.1), min(calc(664px - 100cqw * 0.2), calc((572px - 100cqw) * 9999)));" loading="lazy"></iframe>
+  <figcaption>Left, the base model's score on the 61 public tasks in three of our jobs. Right, the hidden-task gains of the two Unit 5 runs over episodes, with their 95% intervals, on the same scale.</figcaption>
+</figure>
+
+<details>
+<summary>Why your hidden gain won't match your public one</summary>
+
+- The tasks are different, and with 61 and 101 tasks, a few tasks more or less in reach move the gain by a few hundredths.
+- The hidden evaluation runs 4 samples per task instead of 8, on more tasks. In our calibration the two intervals had about the same width.
+- Your own run serves your repo's `generation_config.json`, if it has one, and the hidden evaluation doesn't.
+
+In our calibration, the seed-42 episodes run gained +0.074 on the public tasks and +0.037 on the hidden ones, the seed-43 run +0.059 and +0.064, and the async run +0.223 and +0.149. Leave some margin above the minimum on the public tasks.
+
+</details>
+
+### Leaderboard
+
+The leaderboard lists the learners who ticked the box when submitting, ranked by their best **gain over the base model**, because gains from different jobs compare fairly and raw scores don't. It shows nothing per task or per difficulty.

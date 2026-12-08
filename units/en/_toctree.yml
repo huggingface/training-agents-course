@@ -140,3 +140,14 @@
     title: "Advanced: going further"
   - local: unit6/conclusion
     title: "Conclusion"
+
+- title: "7. Final project"
+  sections:
+  - local: unit7/introduction
+    title: "Introduction"
+  - local: unit7/the-project
+    title: "The project"
+  - local: unit7/certificate
+    title: "Get the Final certificate"
+  - local: unit7/conclusion
+    title: "Conclusion"
