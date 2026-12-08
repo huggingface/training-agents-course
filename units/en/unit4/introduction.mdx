@@ -1,0 +1,19 @@
+# Introduction
+
+<img src="https://huggingface.co/datasets/training-agents-course/course-images/resolve/main/thumbnails/unit4.png" alt="Unit 4: RL with GRPO" width="100%"/>
+
+In Units 2 and 3 the agent learned from a teacher, either by copying its traces or by matching its probabilities. Both methods need a stronger model, and the student ends up imitating it.
+
+This unit drops the teacher. The model attempts each training problem several times, we run the tests on each attempt and turn the result into a score, the **reward**. Training then makes the attempts that scored better more likely, and the ones that scored worse less likely. This is **reinforcement learning (RL)**, and the algorithm we use is **GRPO**, introduced with [DeepSeekMath](https://huggingface.co/papers/2402.03300) and used to train [DeepSeek-R1](https://huggingface.co/papers/2501.12948).
+
+In this unit you'll learn:
+
+- **How a model learns from a score** instead of from examples, and why, in principle, it can go past what any teacher showed it.
+- **How GRPO works**, comparing several attempts at the same problem with each other.
+- **How to write a reward function** that checks the agent's work.
+- **What reward hacking is**, with a real hole we found in the first version of this unit's reward function.
+
+> [!TIP]
+> The LLM Course has a chapter on GRPO for reasoning, with the [DeepSeek-R1 paper explained](https://huggingface.co/learn/llm-course/chapter12/3) and [GRPO in TRL](https://huggingface.co/learn/llm-course/chapter12/4). It's a good complement if you want more on the algorithm itself. It presents GRPO as learning from preferences and treats a KL penalty to a reference model as a safety net, while this course frames GRPO as learning from a score and trains with `beta=0.0`, so with no KL penalty ([A few settings in TRL](./grpo#a-few-settings-in-trl) explains that setting).
+
+In the hands-on exercise you'll train Qwen3-1.7B with GRPO on the first turn of the agent, the same part of the run Unit 3 trained, and evaluate it against your baseline. It costs about $1.90 to $2.50 on HF Jobs, evaluation included (approximate). A single turn keeps the setup simple, since the reward only has to run one piece of code and no environment takes part in generation. Unit 5 trains whole runs, on a task where the later turns matter more.

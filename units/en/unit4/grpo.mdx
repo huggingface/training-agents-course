@@ -1,0 +1,92 @@
+# GRPO
+
+A reward of 0.67 means different things on different problems. On an easy problem most attempts pass everything and 0.67 is below average. On a hard one most attempts fail and 0.67 is a success. The trainer needs to know how good an attempt was **compared with what the model usually does** on that problem.
+
+**GRPO** (Group Relative Policy Optimization) compares each attempt with other attempts at the same problem:
+
+1. Sample a **group** of 8 attempts for the same prompt, as our script does.
+2. Compute the reward of each one.
+3. Subtract the group's average reward from each reward, and divide by the group's standard deviation. The result is the **advantage** of each attempt, positive if it beat its siblings and negative if not. Dividing puts every group on the same scale, so a group with close rewards pushes about as hard as one with spread-out rewards.
+4. Make the tokens of each attempt more or less likely in proportion to its advantage.
+
+In symbols, the advantage of attempt \\( i \\), with reward \\( r_i \\), is
+
+$$A_i = \frac{r_i - \text{mean}(r_1, \ldots, r_8)}{\text{std}(r_1, \ldots, r_8)}$$
+
+TRL adds a tiny number (0.0001) to the standard deviation, so a group where every reward is the same gives 0 instead of a division by zero.
+
+<figure class="image text-center" style="container-type: inline-size;">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit4-grpo-group.html" title="One GRPO group: rewards and advantages of 8 attempts at the same problem" width="100%" style="border: 0; height: max(calc(511px - 100cqw * 0.1), min(calc(724px - 100cqw * 0.6), calc((392px - 100cqw) * 9999)));" loading="lazy"></iframe>
+  <figcaption>One group of 8 attempts at the same problem. Try a new group, or one where every attempt passes or fails.</figcaption>
+</figure>
+
+Older RL methods for language models, like PPO, train a second network, the **critic**, to predict the expected reward of each partial answer. GRPO replaces it with the group average and saves the memory and work of a second model.
+
+## How the update works
+
+Like the [SFT loss](../unit2/completion-only-loss#the-loss-on-the-counted-tokens) from Unit 2, the update works with the **log-probability** each token had when the model wrote the attempt. Each token gets a loss:
+
+$$\text{loss}_t = -A \, \log p(x_t \mid x_1, \ldots, x_{t-1})$$
+
+The notation is Unit 2's, with \\( x_1, \ldots, x_{t-1} \\) including the prompt and \\( A \\) the attempt's advantage. Lowering this loss raises the token's log-probability when \\( A \\) is positive and lowers it when \\( A \\) is negative, more so for a larger \\( A \\). Methods that weight the log-probabilities of the model's own tokens with a score are called **policy gradient** methods, and GRPO is one of them.
+
+The push also depends on the token. The gradient of \\( \log p \\) with respect to the sampled token's **logit**, the score the softmax turns into a probability, is \\( 1 - p \\). So the logit of a token the model was already sure of, with \\( p \\) close to 1, barely moves, and the logit of an unlikely one moves the most.
+
+The formula has two consequences:
+
+- **Every token of an attempt gets the same advantage.** The reward is one number for the whole attempt ([Learning from a score](./learning-from-a-score)), so a token that was fine in a failed attempt gets pushed down too.
+- **Tokens are pushed in context.** The update changes a token's probability after that particular text, not everywhere.
+
+With \\( A = 1 \\) for every token and the teacher's tokens instead of the model's own, this would be Unit 2's cross-entropy loss.
+
+<figure class="image text-center" style="container-type: inline-size;">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit4-nudge-policy.html" title="Nudging one attempt" width="100%" style="border: 0; height: max(216px, min(356px, calc((476px - 100cqw) * 9999)), min(272px, calc((556px - 100cqw) * 9999)));" loading="lazy"></iframe>
+  <figcaption>One attempt at reverse_words, split into its real Qwen3 tokens. Switch between an attempt that did better and one that did worse than its group. Illustrative probabilities, with a much bigger step than a real update.</figcaption>
+</figure>
+
+## When a group teaches nothing
+
+If every attempt in a group gets the same reward, every advantage is zero. With \\( A = 0 \\) every token's loss is zero, so that problem contributes nothing to the update. This happens on problems that are too easy, where all eight attempts pass, and too hard, where all eight fail. So GRPO learns most from problems the model solves **sometimes**. The figure shows how fast the signal disappears near both ends, sooner for smaller groups.
+
+<figure class="image text-center" style="container-type: inline-size;">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit4-which-groups.html" title="Which groups teach" width="100%" style="border: 0; height: max(456px, min(661px, calc((340px - 100cqw) * 9999)), min(calc(662px - 100cqw * 0.1), calc((608px - 100cqw) * 9999)));" loading="lazy"></iframe>
+  <figcaption>Groups of attempts at a problem the model solves some fraction of the time. Greyed groups got the same result in every attempt and teach nothing. A simple model where each attempt passes or fails on its own.</figcaption>
+</figure>
+
+Before an RL run, check how often your model solves the training problems. The trainer hints at it in `frac_reward_zero_std`, the fraction of groups where every attempt got the same reward. In our run it averaged about 0.42 over the first quarter of the steps, with groups of eight (see the [hands-on](./hands-on)). If every attempt passed or failed independently with the same chance, as in the figure, a problem solved half the time would almost never give such a group, so 0.42 suggests that many training problems sit at one end or the other for the base model.
+
+## A few settings in TRL
+
+TRL's `GRPOTrainer` adds some improvements from later papers. These are the settings you'll see most, with their TRL 1.18 defaults:
+
+| Setting | Default | What it does |
+|---|---|---|
+| `num_generations` | 8 | attempts per prompt, the size of the group |
+| `beta` | 0.0 | weight of a [KL divergence](../unit3/teacher-and-student#from-one-token-to-a-distribution) penalty, added to each token's loss, that keeps the model close to a frozen copy of the starting model, the **reference model**. At 0.0 the penalty is off and the reference model isn't loaded, which saves memory. Not the same `beta` as in Unit 3's `DistillationTrainer` |
+| `loss_type` | `"dapo"` | how the per-token losses are averaged into one number. `"dapo"` divides their sum by the number of tokens in the whole batch, so every token counts the same in long and short attempts. The [advanced page](./advanced) covers the variants |
+| `scale_rewards` | `"group"` | divide by the group's standard deviation, as in step 3 |
+| `epsilon` | 0.2 | the clipping range, which limits how far one update can change a token's probability compared with the model that generated it. It only matters when the weights change between generating a batch and training on it, for example with `num_iterations` (updates per batch, default 1) above 1, so not in our script. The [advanced page](./advanced#clipping-the-ratio) shows how it works |
+
+## Check yourself
+
+A group of four attempts at one problem gets the rewards 1.0, 1.0, 0.0 and 0.0. Which attempts does the update make more likely?
+
+<Question
+choices={[
+  {
+    text: "The two attempts with reward 1.0",
+    explain: "Correct. The group average is 0.5, so they have a positive advantage and the other two a negative one.",
+    correct: true
+  },
+  {
+    text: "All four, since half of them passed",
+    explain: "Each attempt is compared with the group. Below-average attempts get a negative advantage and become less likely.",
+    correct: false
+  },
+  {
+    text: "None, because the rewards are not all equal",
+    explain: "It's the other way around. A group teaches nothing only when every reward is the same.",
+    correct: false
+  }
+]}
+/>

@@ -1,0 +1,101 @@
+# Get the Fundamentals certificate
+
+With Units 2 to 4 done, you can get the Fundamentals certificate ([Certification](../unit0/introduction#certification)). Pick your best model from these units, evaluate it next to the base model, make its repo public and submit it in the certificate Space.
+
+## How to submit
+
+### 1. Evaluate your model next to the base model
+
+Run the evaluation of [Evaluate against the baseline](./evaluate) on the 257 test problems, with the base model first and your model second in the same job:
+
+```bash
+hf jobs uv run \
+  --flavor l4x1 \
+  --timeout 1h \
+  -v hf://<you>/qwen3-1.7b-grpo:/models/grpo:ro \
+  scripts/unit1/evaluate.py \
+  --models Qwen/Qwen3-1.7B /models/grpo \
+  --tokenizer Qwen/Qwen3-1.7B \
+  --num-samples 3
+```
+
+The script names each model by what you give in `--models`, here `Qwen/Qwen3-1.7B` and `/models/grpo`. To submit your SFT or distilled model instead, mount it at its own folder, such as `/models/sft`, and put that folder second. When the job finishes, find the `[compare]` line of your model against the base model. For our GRPO model it was this one:
+
+```text
+[compare] /models/grpo - Qwen/Qwen3-1.7B: +0.1582 [+0.1219, +0.1958], share of draws above 0 ..., problems better/worse/tied 111/31/115
+```
+
+The first number is your model's **gain** over the base model, problem by problem in the same job, and the brackets hold its 95% interval. You paste this line in the Space, which evaluates models that gain at least 0.03 here.
+
+> [!TIP]
+> The line is near the end of the job's log. If you launched with `--detach` or closed the terminal, `hf jobs ps -a` lists your past jobs, and `hf jobs logs <job_id> | grep compare` prints the line again. The job's page on the Hub shows the same log. If the log is gone, run the evaluation again.
+
+It's a gain and not a score because the base model's own score moves from one job to the next ([Why the base model runs in your job](#why-the-base-model-runs-in-your-job)). If the interval includes 0 here, your model isn't clearly better than the base model yet, and a submission will very likely fail. [Before you submit](#before-you-submit) says what gain to aim for.
+
+### 2. Make the repo public
+
+The training scripts pushed your model as a private repo, and the certificate needs it public. Before you make the repo public, look at what's in it. If it has a `training_args.bin`, its `hub_token` field should be empty, or delete the file. Then change it in the repo's settings on the Hub, or with:
+
+```bash
+hf repos settings <you>/<model> --public
+```
+
+The repo must stay public and keep the submitted commit until the evaluation ends.
+
+### 3. Submit in the certificate Space
+
+1. Open the [**Fundamentals certificate** Space](https://huggingface.co/spaces/training-agents-course/fundamentals-certificate) and log in with your Hugging Face account. Logging in only gives the Space your username and profile name. The login can't read or change your repos, and the Space never asks for an access token. If signing in sends you back to the login page again and again, open the Space in its own tab at [training-agents-course-fundamentals-certificate.hf.space](https://training-agents-course-fundamentals-certificate.hf.space) and log in there.
+2. In **Submit**, enter your repo (`<you>/<model>`) in **Model repo** and paste the `[compare] /models/grpo - Qwen/Qwen3-1.7B` line in the box below it. Pasting the whole log works too, the Space finds that line. If the job evaluated more than one of your models, paste only the line of the one you submit.
+3. Click **Submit**.
+
+The Space checks the repo right away, without downloading the weights:
+
+- **The gain you report.** The line compares your model with `Qwen/Qwen3-1.7B`, in that order, and the gain is at least 0.03. Your model can appear in it as the folder where the job mounted it or as your repo id. This check only skips models that clearly aren't ready, and the job below decides the certificate.
+- **The model.** The repo is in your own account and public, with the weights in safetensors, trained from `Qwen/Qwen3-1.7B` (a full model, or a LoRA adapter on it).
+- **No copies.** Weights identical to the base model, to one of the course's own checkpoints or to a model someone else already submitted are rejected.
+- **Each commit is evaluated once.** A commit that failed isn't evaluated again, and neither are the same weights at a new commit. To try again, push a new version of the model.
+- **Three evaluations per 24 hours**, counted over a rolling day. A submission rejected by these checks doesn't count, and neither does one we couldn't evaluate because of a problem on our side. One whose evaluation ran counts, whatever the result.
+- **One submission in flight at a time.** Wait for its result before you send the next one.
+
+If a check fails, the message says what to fix.
+
+### 4. Wait for the result
+
+An accepted submission is **pending**, then **running** once its evaluation job starts ([next section](#how-the-fundamentals-certificate-is-graded)). If we start the job again after a problem on our side, the note in the table says which attempt is running, and you don't need to do anything. Reload the page to see the result in the table under **Submit**:
+
+| Status | What it means |
+|---|---|
+| **passed** | The gain over the base model reached the minimum, with its interval above 0. Get your certificate in the **Certificate** tab |
+| **failed** | The gain stayed below the minimum, its interval reached 0, or the model wasn't evaluated because its weights are a copy or changed after you submitted (the note says which). Push an improved model to try again |
+| **error** | No score. If all 3 attempts failed on our side, the note says so, and the submission doesn't count toward your three evaluations per 24 hours. If the evaluation ran but didn't produce a score, for example when your model couldn't be loaded, it counts. Either way, submit again, the same commit is allowed |
+
+Each row also shows the gain you pasted, your held-out score, the base model's score in the same job, and the held-out gain with its 95% interval. Once you pass, the Space takes no more submissions from you.
+
+### 5. Get the certificate
+
+In the **Certificate** tab, check the name (it comes from your Hub profile, and you can edit it) and click **Get my certificate**. You get a PNG with a verification id, and a button to add it to your LinkedIn profile. Anyone can check the id in the **Verify** tab. Before you pass, the tab tells you where your latest submission is: still being evaluated, failed with the reason, or not evaluated because of a problem on our side.
+
+## How the Fundamentals certificate is graded
+
+<figure class="image text-center" style="container-type: inline-size;">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit4-certificate-flow.html" title="How a Fundamentals submission is graded" width="100%" style="border: 0; height: max(calc(1005px - 100cqw * 0.2), min(calc(2272px - 100cqw * 3), calc((296px - 100cqw) * 9999)), min(calc(1540px - 100cqw * 0.9), calc((572px - 100cqw) * 9999)));" loading="lazy"></iframe>
+  <figcaption>From your evaluation to the certificate. The job runs the Unit 1 script with both models on 243 MBPP problems the course never trains or evaluates on, and grades your model by its gain over the base model in the same job.</figcaption>
+</figure>
+
+The interval is the bootstrap interval of the `[compare]` line ([Comparing two models in one job](../unit1/evaluating-agents#comparing-two-models-in-one-job)). Its condition means a lucky run isn't enough. The minimum gain keeps out changes too small to be worth a certificate, in case an interval comes out much narrower than usual.
+
+We measured this with the GRPO model of Unit 4. On the 243 problems, with 3 runs each, the base model scored 0.355 and the GRPO model 0.459 in the same job, and the `[compare]` line gave a gain of +0.104 with an interval of [+0.065, +0.142]. That interval spans about 0.04 on each side of the gain, so in practice your gain has to be a little above 0.04 for the lower end to clear 0, and the interval condition is the one that decides. A fresh run of the Unit 4 command, trained and submitted the way this page describes, passed with a held-out gain of +0.058 [+0.025, +0.091], well below our +0.104, so don't count on a large margin.
+
+## Why the base model runs in your job
+
+A fixed bar, such as "a held-out score of at least 0.41", sounds simpler, but the base model's score itself moves from one job to the next. In [Evaluating agents](../unit1/evaluating-agents#noise-in-the-score), evaluations of Qwen3-1.7B on the same 257 problems scored between 0.465 and 0.511, a spread of about 0.05, more than the whole minimum gain. What changed was the job, for some of them also the package versions, and at temperature 1 every run samples different tokens. With a fixed bar, the same model could fail in an unlucky job and pass in a luckier one. Running the base model in your job avoids that in three ways:
+
+- Both models see the same problems, coding environment, package versions, vLLM settings and GPU, so whatever makes this job a bit easier or harder does so for both.
+- Each problem is compared with itself. A problem that both models fail, or both solve, adds 0 to the gain, so the interval is much narrower than when comparing two scores from separate jobs.
+- The base model's runs and yours still vary, and the interval reports how much. If it stays above 0, that variation doesn't explain the gain.
+
+## Before you submit
+
+Read the `[compare]` line of your own evaluation ([Evaluate against the baseline](./evaluate)). Your gain there won't match the held-out one exactly. The problems are different, and the held-out descriptions weren't hand-cleaned like the 257 evaluation problems, so both models score lower on them. Compare gains, not raw scores. If the interval includes 0 on the 257 problems, it will very likely include 0 on the held-out ones too.
+
+The gain also tends to shrink on the held-out problems. The GRPO model of Unit 4 gained +0.158 over the base model on the 257 problems and +0.104 on the held-out ones. The fresh run above gained +0.133 on the 257 problems and +0.058 on the held-out ones. Before you submit, aim for a gain of about 0.10 or more on the 257 problems.

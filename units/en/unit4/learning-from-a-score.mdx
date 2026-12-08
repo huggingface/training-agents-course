@@ -1,0 +1,37 @@
+# Learning from a score
+
+In reinforcement learning the model gets no example of what to write, only a score for each attempt it makes.
+
+The loop looks like this:
+
+1. The model writes an attempt for a training problem, a **rollout** in the terms of Unit 1. In reinforcement learning the model being trained is called the **policy**, so "the policy generates rollouts" means "the model we're training runs the tasks".
+2. Something checks the attempt and returns a number, the **reward**. For our agent, the reward is the fraction of the problem's tests that the code passes.
+3. The trainer nudges the weights so that attempts with a high reward become more likely and attempts with a low reward less likely.
+
+It's the RL setting of the training loop from [Unit 1](../unit1/vocabulary#how-the-terms-fit-together), with the figure's RL button selected.
+
+Nothing in this loop says which tokens were right. If an attempt passes two of three tests, the trainer only knows that this whole attempt was worth 0.67. Over thousands of attempts, the tokens that tend to appear in good attempts get pushed up and the ones in bad attempts get pushed down. The [GRPO](./grpo) page shows how. It's a weaker signal per example than a teacher giving its probabilities for every token, so RL usually needs more attempts to learn the same thing.
+
+## What RL gives you
+
+RL has three useful properties:
+
+- **No teacher needed.** You only need a way to check the result, and for code the tests do that.
+- **The model learns on its own attempts.** Like on-policy distillation, it trains on text it actually writes, mistakes included.
+- **It can go past the examples.** SFT and distillation pull the student towards a teacher. RL pulls it towards whatever gets a high reward, which can include solutions no teacher wrote. That's the general reason to use RL, but our short runs don't show it. This unit's model ends below the SFT student and below both teachers, as the [evaluation page](./evaluate) shows.
+
+This is the same map as in [Unit 3](../unit3/introduction), now with the RL corner selected.
+
+<figure class="image text-center" style="container-type: inline-size;">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit3-distillation-map.html?select=rl" title="Where each method sits" width="100%" style="border: 0; height: max(calc(749px - 100cqw * 0.3), min(calc(1049px - 100cqw * 0.9), calc((416px - 100cqw) * 9999)), min(654px, calc((560px - 100cqw) * 9999)));" loading="lazy"></iframe>
+  <figcaption>RL is the only cell with no teacher. The student writes its own rollouts and learns from one reward for each. Select another cell to compare.</figcaption>
+</figure>
+
+Step 2 is where this can go wrong. Training raises the number the check returns, so if the check accepts something that doesn't solve the task, training can make the model produce more of it. The [reward hacking](./reward-hacking) page shows a hole like that in the first version of this unit's reward function.
+
+## Rewards you can verify
+
+When the result can be checked by a program, such as tests passing, a math answer matching or a file having the right content, the reward is called **verifiable**. RL with verifiable rewards (often shortened to RLVR) is used in many open recipes for reasoning and coding models, such as [DeepSeek-R1](https://huggingface.co/papers/2501.12948), because the reward is cheap to compute and needs no people or other model to judge the result. When the result can't be checked by a program, for example the quality of a summary, people use another model as a judge. That's a topic for the [advanced page](./advanced).
+
+> [!TIP]
+> **In frontier models.** Technical reports describe the same kind of reward. Qwen3 runs GRPO over curated query-verifier pairs, so every prompt comes with its own check. Mistral's Magistral limits RL to math problems with a numerical answer and code problems with tests, and Xiaomi's MiMo-7B curated 130K verifiable math and programming problems for RL. [How frontier models train on outcomes in 2026](https://huggingface.co/blog/sergiopaniego/agentic-rl-2026) collects these reports and the GRPO variants labs use.
