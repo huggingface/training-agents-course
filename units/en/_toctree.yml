@@ -94,3 +94,26 @@
     title: "Conclusion"
   - local: unit4/certificate
     title: "Get the Fundamentals certificate"
+
+- title: "5. RL environments"
+  sections:
+  - local: unit5/introduction
+    title: "Introduction"
+  - local: unit5/from-rewards-to-environments
+    title: "From reward functions to environments"
+  - local: unit5/openenv
+    title: "OpenEnv"
+  - local: unit5/environment-factory
+    title: "Connecting an environment to GRPOTrainer"
+  - local: unit5/build-your-own-environment
+    title: "Build and share your own environment"
+  - local: unit5/hands-on
+    title: "Hands-on: train in an environment"
+  - local: unit5/evaluate
+    title: "Evaluate against the baseline"
+  - local: unit5/quiz
+    title: "Quiz"
+  - local: unit5/advanced
+    title: "Advanced: going further"
+  - local: unit5/conclusion
+    title: "Conclusion"

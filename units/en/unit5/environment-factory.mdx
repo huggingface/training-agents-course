@@ -1,0 +1,99 @@
+# Connecting an environment to GRPOTrainer
+
+TRL's `GRPOTrainer` can run the agent loop itself. You pass a class that wraps the environment as `environment_factory`, and TRL creates one instance per rollout, calls its methods as tools while the model generates, and asks the instance for the reward when the episode ends. The option is experimental in TRL (the course script silences its warning) and needs `transformers` 5.2 or later.
+
+## The environment class
+
+Here is the class from this unit's script, [`scripts/unit5/train_grpo_data.py`](https://github.com/huggingface/training-agents-course/blob/main/scripts/unit5/train_grpo_data.py), without the error handling, the logging and the last-turn reminder. `DataEnv` is the wrapper TRL talks to, and inside it `self.client` is the OpenEnv client from the previous page, so `self.client.reset()`, `call_tool()` and `step()` are OpenEnv's calls, not TRL's.
+
+
+```python
+class DataEnv:
+    def reset(self, **row):
+        self.client = DataAnalysisEnv(base_url=env_url).sync()
+        result = self.client.reset(split=row["split"], task_id=row["task_id"])
+        if result.observation.metadata["prompt"] != row["prompt"][-1]["content"]:
+            raise RuntimeError("the environment's prompt differs from the one the model gets")
+        self.submitted, self.final_text = None, None
+        return None
+
+    def run_python(self, code: str) -> str:
+        """
+        Run Python code in the live session. Variables persist across calls. pandas and numpy are available.
+
+        Args:
+            code: The Python code to execute.
+
+        Returns:
+            The stdout and stderr produced by the code.
+        """
+        return str(self.client.call_tool("run_python", code=code))[:2000]
+
+    def submit_answer(self, answer: str) -> str:
+        """
+        Submit the final answer to the question and end the task. Call it once, when you are sure.
+
+        Args:
+            answer: A single clean value.
+
+        Returns:
+            Whether the answer was received.
+        """
+        if self.submitted is None:
+            self.submitted = answer
+        return "Answer received."
+
+    def get_reward(self) -> float:
+        answer = self.submitted
+        if answer is None and self.final_text is not None:
+            answer = extract_answer(self.final_text)  # the final reply without a tool call
+        if answer is None:
+            return 0.0
+        result = self.client.step(CallToolAction(tool_name="submit_answer", arguments={"answer": answer}))
+        return result.reward
+```
+
+TRL looks at three kinds of methods:
+
+- **`reset`** is called at the start of each episode with the columns of that training example as keyword arguments. Our dataset has `prompt`, `split` and `task_id` columns, so `reset` starts that task in a fresh session and checks that the dataset's prompt still matches the environment's. If `reset` returns a string, TRL adds it to the prompt. Ours returns `None`, because the prompt is already in the dataset.
+- **Every other public method becomes a tool.** TRL builds the tool schema from the method's name, type hints and docstring, so the docstring is what the model reads as the tool description. The tools match the ones the evaluation script gives the model.
+- **`get_reward`**, if present, makes the environment own the reward. TRL calls it once per finished episode. Ours sends the answer to the environment's `submit_answer` in the episode's own session, and the environment grades it and returns 1 or 0. No reward function scores anything.
+
+The class's `submit_answer` only records the answer, so both endings of an episode are graded the same way. When the model answers with a final reply instead of a tool call, the full script hands that reply to the class through a reward function of weight 0, which TRL calls before `get_reward` and which sees the finished conversation. The same function catches a `submit_answer` written in the last turn, which TRL doesn't execute. An episode with no answer gets 0.
+
+As in the evaluation harness, the tool output is cut to 2,000 characters, so a long traceback or a full table printed by mistake can't fill the context, and code that prints nothing returns its exit code, so the model can tell a silent success from a silent failure.
+
+## The four parts of an environment
+
+Environments for agents are usually described in four parts:
+
+- the **task**, what the model is asked to solve and what's needed to check it. Here, a question, its data files and the gold answer, which stays on the server.
+- the **tools**, the actions the model can take, `run_python` and `submit_answer`.
+- the **backend**, where the actions run and the state lives, the environment server and its sandboxed sessions behind `self.client`.
+- the **reward**, how the episode is scored at the end, the grade `get_reward` asks for.
+
+All four sit inside the loop from the [OpenEnv page](./openenv): `reset()` starts the episode, every tool call is a `step()`, and the episode is done when the model submits, answers without a tool call or hits a limit.
+
+<figure class="image text-center" style="container-type: inline-size;">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit5-env-anatomy.html" title="The four parts of an environment" width="100%" style="border: 0; height: max(calc(2354px - 100cqw * 1.3), min(calc(3530px - 100cqw * 3), calc((304px - 100cqw) * 9999)), min(calc(3277px - 100cqw * 3), calc((356px - 100cqw) * 9999)));" loading="lazy"></iframe>
+  <figcaption>The four parts of the data-analysis environment inside one episode. Click a part to highlight its lines in DataEnv, or switch the labels to the chess analogy: the board is the world, the pieces are the state, the rules say what's allowed and the result is the reward.</figcaption>
+</figure>
+
+## The training settings that shape the loop
+
+These `GRPOConfig` settings shape the episode, so they must match the evaluation harness. [When an episode hits a limit](./advanced#when-an-episode-hits-a-limit) covers what happens at either limit.
+
+```python
+GRPOConfig(
+    max_tool_calling_iterations=9,                 # 9 rounds of tool calls plus a last model turn: 10 turns, as in evaluate_data.py
+    max_completion_length=8192,                    # the whole episode after the prompt
+    chat_template_kwargs={"enable_thinking": False},
+    ...
+)
+```
+
+The training class also adds the evaluation's reminder to answer now before the final turn. TRL doesn't tell the environment where a turn ends, so the class counts tool calls, almost always one per turn.
+
+## When the connection drops
+
+A training run opens thousands of sessions. If one drops mid-episode, its Python session is gone. The full script catches that in `run_python` and gives the episode a reward of 0, so one network error doesn't stop the run. It also closes each session once the episode is scored, which stops its worker process.

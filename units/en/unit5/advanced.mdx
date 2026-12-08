@@ -1,0 +1,73 @@
+# Advanced: going further
+
+This optional page covers topics you'll meet once you train in your own environments.
+
+## Where tasks come from
+
+Your Unit 5 run trained on 160 tasks. An agent for real repositories needs thousands, and [Harness adapters at scale](https://huggingface.co/blog/harness-adapters-at-scale) walks through a full pipeline to build them.
+
+### What a task is made of
+
+A task has an **instruction** (here, the question and the file paths), an **environment** where the agent acts (a Python session with the files, or a container with a repository) and a **verifier** that scores the result (the grader and the gold answer, or the repository's tests).
+
+Most shared coding tasks use the [Harbor](https://harborframework.com/docs/tasks) format of [Terminal-Bench](https://www.tbench.ai/). A Harbor task is a folder with `instruction.md`, a `task.toml` with its settings, an `environment/` folder with a Dockerfile, a `tests/` folder whose `test.sh` writes the reward, and a `solution/` folder with a reference solution. You can browse them in the [Harbor visualiser](https://huggingface.co/spaces/HuggingFaceH4/harbor-visualiser). OpenEnv runs them through its Harbor environment ([OpenEnv and Harbor](./openenv#openenv-and-harbor)).
+
+### Three ways to get tasks
+
+- **Reuse existing sets.** [SWE-smith](https://huggingface.co/datasets/SWE-bench/SWE-smith-py) adds bugs to real Python repositories, and the tests that catch each bug become the verifier. [TaskTrove](https://huggingface.co/datasets/open-thoughts/TaskTrove) collects tasks from many sources. `openenv import` wraps some benchmarks from other formats, like OpenReward and Verifiers, as OpenEnv environments. Check that the license allows training, and don't evaluate on the same set.
+- **Generate them from a repository.** A merged pull request gives a starting point, a reference solution and tests that fail before it and pass after. [Repo2RLEnv](https://huggingface.github.io/Repo2RLEnv/) turns repositories into Harbor tasks this way, with a coding agent writing each instruction and its tests. [HF ML Tasksmith](https://huggingface.co/datasets/FineEnvs/HF_ML_Tasksmith) has 50 tasks built this way from Hugging Face libraries such as TRL and PEFT.
+- **Generate them from data.** [SmolDataEnvs](https://huggingface.co/collections/FineEnvs/smoldataenvs) turns real Kaggle notebooks into questions with a short, checkable answer, and its grader accepts other formats, such as a number within a tolerance.
+
+### Check each task before training
+
+A task can be broken in four ways:
+
+- the verifier accepts wrong answers, so the model learns to give them ([reward hacking](../unit4/reward-hacking)),
+- the reference solution fails, so every attempt gets 0,
+- the answer is inside the environment and the agent can copy it ([Keep the answer out of the sandbox](../unit6/sandboxes#keep-the-answer-out-of-the-sandbox)),
+- the reward changes between runs, so the model learns from noise.
+
+To catch them, run known attempts. The reference solution should get the maximum reward, doing nothing clearly less, a wrong solution no more than doing nothing, and a repeated solution the same reward. For OpenEnv environments, `openenv validate` runs checks like these ([Build and share your own environment](./build-your-own-environment#check-it-before-you-share-it)).
+
+A valid task can still teach nothing, when all attempts get the same reward and every advantage is 0 ([How one reward trains every turn](./from-rewards-to-environments#how-one-reward-trains-every-turn)). In the course runs that was four to five groups in ten (`frac_reward_zero_std` about 0.4 to 0.5). Run your starting model a few times on each task and keep the ones it solves only sometimes.
+
+## Rewards inside the environment: rubrics
+
+Real tasks often need several checks. An OpenEnv environment can describe its reward as a **rubric** built from `openenv.core.rubrics`, such as a `WeightedSum` of criteria, a `Gate` that gives 0 below a threshold, or an `LLMJudge`. Everyone who trains on it then shares one definition of success. See the [rewards guide](https://openenv.github.io/OpenEnv/main/guides/rewards).
+
+## When an episode hits a limit
+
+An episode in TRL's loop can stop at the turn limit, `max_tool_calling_iterations` ([What a mismatch costs](./from-rewards-to-environments#what-a-mismatch-costs) covers its last turn), or at the token limit, `max_completion_length`, which caps the whole episode after the prompt. A tool result that would cross it is dropped and the episode ends. A model turn that crosses it is cut.
+
+Either way, TRL still calls `get_reward` and trains on the episode. `mask_truncated_completions=True` leaves out only episodes cut in the middle of a model turn, so one that ended on a dropped tool result stays in the loss. It's off by default, also in the course script.
+
+## Tokens in, tokens out
+
+A loop that keeps the conversation as messages and renders it again for training can train the model on tokens it never sampled. Several token sequences decode to the same string, a parsed tool call can come back with other whitespace, and the template can render an earlier turn differently.
+
+**Token-in, token-out** (TITO) keeps the sampled token IDs in one buffer, decodes them only to run the tool, and builds the loss mask as the buffer grows. TRL's loop works this way, and your own loop or harness should too.
+
+To tokenize a tool result with the template's markers, render a short conversation ending with an assistant tool call, render it again with the tool message and generation prompt appended, and keep the extra tokens. That suffix is the **tool-response delta**.
+
+This only works if the template is **prefix-preserving**, meaning the second render starts with the first one, token for token. In [Agentic RL: Token-In, Token-Out Done Right](https://huggingface.co/blog/huggingface/tito), Qwen3 was the only one of 19 model families tested that failed, because of its empty `<think>` block ([Unit 1 advanced page](../unit1/advanced#template-mismatches)), and the post fixes it with a one-line template change.
+
+<figure class="image text-center" style="container-type: inline-size;">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit5-tito.html" title="Appending a tool result" width="100%" style="border: 0; height: max(calc(768px - 100cqw * 0.4), min(calc(1947px - 100cqw * 3), calc((368px - 100cqw) * 9999)), min(calc(1200px - 100cqw * 1.1), calc((568px - 100cqw) * 9999)));" loading="lazy"></iframe>
+  <figcaption>Real Qwen3 tokens, with thinking off, before and after appending a tool result. With Qwen3's template the empty think block disappears and the earlier tokens change. With the one-line fix they stay the same and the new tokens are the delta.</figcaption>
+</figure>
+
+`GRPOTrainer` runs this check when it has tools or an environment, and falls back to its own fixed template if yours fails. In your own loop, render the two conversations and compare the token IDs before training.
+
+## Agents that think between tool calls
+
+Every run of the course has thinking off (`enable_thinking=False`) to keep the cost down. Many agents reason before each tool call, and training one changes three things:
+
+- **What stays in the context.** Earlier reasoning can stay in the history or be dropped. Qwen3.5's template keeps it for turns after the last user message, so every turn of this unit's episodes keeps it. Other templates and harnesses drop it ([Training through a harness](../unit6/training-through-a-harness#from-calls-to-training-sequences)). Training and evaluation have to make the same choice, or you get a [template mismatch](../unit1/advanced#template-mismatches) of hundreds of tokens per turn.
+- **Tokens in, tokens out.** Dropping earlier reasoning breaks prefix preservation. TRL's loop trains on the sampled tokens, reasoning included, while a loop that renders the messages again trains on whatever its template keeps.
+- **Tokens per episode.** Thinking made Unit 1's turns about ten times longer ([What if the model thinks first?](../unit1/hands-on#if-something-looks-wrong)), so the 8,192 tokens of a Unit 5 episode run out after a few turns. With thinking off they already cut 3.5% of the episodes. Raise `--max-completion-length` with the time budget and job timeout, and expect slower steps.
+
+The course scripts set `enable_thinking=False` in their code. Change it in training and evaluation together, start vLLM with `--reasoning-parser qwen3` so the reasoning comes back apart from the answer, and raise the per-turn token limits.
+
+## Several environments and MCP
+
+`environment_factory` also accepts a dictionary of environment classes, so one run can mix coding problems and a game, each example with its own tools. An environment that exposes its tools through MCP, like the data-analysis one, also works in agent harnesses without an adapter.
