@@ -1,0 +1,95 @@
+# Hands-on: train asynchronously
+
+In this exercise you train the Unit 5 agent again, with the same tasks, environment, prompt, tools and limit of ten turns, but with `AsyncGRPOTrainer` instead of `GRPOTrainer`. The script is [`scripts/unit6/train_async_grpo_data.py`](https://github.com/huggingface/training-agents-course/blob/main/scripts/unit6/train_async_grpo_data.py). One HF Job with two GPUs starts three things: the data-analysis environment server, a vLLM server on one GPU, and the trainer on the other.
+
+## Run it
+
+From the root of the course repository, replacing `<you>` with your Hub username:
+
+```bash
+hf jobs uv run \
+  --flavor h200x2 \
+  --timeout 2h \
+  -s HF_TOKEN \
+  scripts/unit6/train_async_grpo_data.py \
+  --num-tasks 885 \
+  --push-to <you>/qwen3.5-2b-async-grpo-data \
+  --trackio-space-id <you>/training-agents-course-trackio
+```
+
+`--num-tasks 885` is the whole training split, the tasks that pass Unit 5's filters ([Where the tasks come from](../unit5/hands-on#where-the-tasks-come-from)). Without it, the script trains on the first 160, as Unit 5 does.
+
+As in [Unit 5](../unit5/hands-on), the token is only for pushing the model to a private repo, after the script has scanned every saved file for secrets, and the model's code can't read it ([One sandbox per rollout](./sandboxes#keep-secrets-out)). `--trackio-space-id` sends the training curves to the same private Trackio Space as in Unit 5, where this run shows up as `unit6-async-grpo-data`.
+
+To get your terminal back, add `--detach` after `run` and follow the logs with `hf jobs logs -f <job_id>`, as in [Unit 1](../unit1/hands-on).
+
+Training took 35 minutes in our run, plus a few minutes of setup. Two H200s (`h200x2`) cost $10 per hour, so the run costs around $7. The script stops training after 90 minutes (`--time-budget-min`) whatever happens, so the model is still saved and pushed before the job's 2-hour timeout.
+
+You can also hand this page to your code agent. It can read the `.md` version and run the same command. See [Working through the course with your agent](../unit0/onboarding#working-through-the-course-with-your-agent).
+
+## What to watch
+
+The `[episodes]` line is in the job's log, and the other three are curves in Trackio:
+
+- **`[episodes]`**, printed every 160 episodes, with their mean reward, how they ended (an answer through `submit_answer`, a text answer, a reply with no answer, or out of turns, as in the evaluation) and the tool calls per episode. In our run the reward went from 0.319 in the first line to 0.562 in the last.
+- **`sample/staleness_mean`**, how many weight updates old the trained attempts were. It starts at 0, and in our run it stayed between 1 and 2 most of the time and peaked at about 3.4, below the limit of 4.
+- **`frac_zero_std_groups`**, the share of finished groups where all 8 attempts got the same reward, which the trainer drops ([async RL page](./async-rl#differences-from-grpotrainer)). On tasks this hard, most of them are groups where every attempt failed. In our run it moved between about 0.35 and 0.7 in most steps.
+- **`batch/groups_per_step`**, how many groups went into each step. Steps are packed by tokens, up to 4 rows of 32,768 tokens in this script, so this changes from step to step. In our run each step packed between 2 and 11 groups, out of about 13 tasks used up per step, since the groups with nothing to teach were dropped ([Steps are packed by tokens](./async-rl#steps-are-packed-by-tokens)).
+
+If the run seems slow, the [advanced page](./advanced#tuning-staleness-and-concurrency) explains how to tell from these logs whether generation or training is holding it back.
+
+A few lines like `POST /v1/completions failed (ServerDisconnectedError: Server disconnected); retry 1/3` are harmless, since the client retries them ([troubleshooting](../unit0/troubleshooting#serverdisconnectederror--retry-13-lines-in-unit-6)).
+
+## Inside the script
+
+The environment class and the reward work as in Unit 5, and the gold answer stays in the environment server. The differences are in the config:
+
+```python
+from trl import AsyncGRPOConfig, AsyncGRPOTrainer
+
+trainer = AsyncGRPOTrainer(
+    model="Qwen/Qwen3.5-2B",
+    reward_funcs=correct_answer,
+    train_dataset=train,
+    environment_factory=DataEnv,
+    args=AsyncGRPOConfig(
+        num_generations=8,
+        gradient_accumulation_steps=4,    # rows per step
+        token_budget=32768,               # tokens per row
+        max_completion_length=2048,       # per model turn here, not per episode
+        max_tool_calling_iterations=9,    # 9 rounds of tool calls, then one last model turn
+        max_concurrent_rollouts=64,       # episodes running at once, each with its own session
+        max_staleness=4,
+        chat_template_kwargs={"enable_thinking": False},
+        learning_rate=1e-6,
+        num_train_epochs=1,
+    ),
+)
+trainer.train()
+```
+
+There's no `use_vllm` option. The script starts a vLLM server on the second GPU before it builds the trainer.
+
+## Training settings
+
+The Default column is what `AsyncGRPOConfig` uses in TRL 1.18 when a setting isn't passed:
+
+| Setting | Value | Default | Why |
+|---|---|---|---|
+| `num_generations` | 8 | 8 | as in Unit 5 |
+| `num_train_epochs` | 1 | 3 | each training task seen once, as in Unit 5 |
+| `gradient_accumulation_steps` | 4 | 1 | rows per step |
+| `token_budget` | 32,768 tokens | vLLM's context length | tokens per row. An episode longer than one row is dropped |
+| `max_tool_calling_iterations` | 9 | no limit | nine rounds of tool calls plus one last model turn, the ten turns of the evaluation |
+| `max_completion_length` | 2,048 tokens | 2,048 tokens | per model turn, like the evaluation's `--max-tokens` |
+| `max_concurrent_rollouts` | 64 | 512 | 64 episodes at once, each with its own sandboxed session ([advanced page](./advanced#tuning-staleness-and-concurrency)) |
+| `max_staleness` | 4 | 4 | default. How many updates old an attempt can be |
+| `learning_rate` | 1e-6 | 1e-6 | default. As in Unit 5 |
+
+vLLM itself is started with a context length of 65,536 tokens (`--max-model-len`), which bounds a whole episode. If the ten turns don't fit in it, vLLM rejects the request.
+
+As the [async RL page](./async-rl#differences-from-grpotrainer) explains, the script keeps all training code under `if __name__ == "__main__":`, and the environment class and the reward function at module level.
+
+## Try a change
+
+The [staleness figure](./async-rl#the-price-stale-attempts) shows the trade-off of `max_staleness`. To try the extreme, run the same command with `--max-staleness 0` and a new `--push-to`. Generation then runs at most one step ahead of training ([advanced page](./advanced#tuning-staleness-and-concurrency)), and attempts that arrive one update old are dropped. Compare the wall-clock time and `sample/staleness_mean` with your first run, then the score. We didn't measure this setting.
