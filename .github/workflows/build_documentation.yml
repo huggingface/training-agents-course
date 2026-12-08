@@ -12,8 +12,7 @@ jobs:
       commit_sha: ${{ github.sha }}
       package: training-agents-course
       package_name: training-agents-course
-      path_to_docs: training-agents-course/units/
+      path_to_docs: training-agents-course/units/en
       additional_args: --not_python_module
-      languages: en
     secrets:
       hf_token: ${{ secrets.HF_DOC_BUILD_PUSH }}
