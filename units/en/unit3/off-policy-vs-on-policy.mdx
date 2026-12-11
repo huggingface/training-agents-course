@@ -1,0 +1,50 @@
+# Off-policy vs on-policy distillation
+
+Distillation methods differ mainly in **whose text the student trains on**.
+
+## Off-policy: the teacher's text
+
+In **off-policy** distillation, the training sequences come from somewhere other than the student, usually the teacher. The student learns what the teacher would write after the teacher's own tokens. SFT on traces, from Unit 2, is the simplest version. You can also train on the teacher's probabilities over the same traces instead of only its text. That gives the richer target from the previous page, still on text the teacher wrote.
+
+It's simple and cheap, since the data can be generated once and reused. At inference, though, the student always trained after a "perfect" prefix, written by the teacher. When it runs alone and makes a small mistake, it has to continue from text unlike anything it trained on, and the next mistake becomes more likely. This is called **exposure bias**. Unit 2's evaluation showed something related. The student learned from runs that went well, so it had little practice continuing after something went wrong.
+
+## On-policy: the student's text
+
+In **on-policy** distillation, the student generates the sequences. At each training step:
+
+1. The student writes **completions**, the text it generates after each prompt, for a batch of prompts.
+2. The teacher reads those completions and gives its probabilities for every token.
+3. The student is trained to move its probabilities towards the teacher's, on its own text.
+
+Compared with the loop you saw in [Unit 1](../unit1/vocabulary#how-the-terms-fit-together), the student now runs the rollouts itself, and the teacher's probabilities take the place of a reward.
+
+Now the student trains on the kind of text it actually produces, mistakes included, and the teacher says at each position what it would have done there. If the student makes a mistake early, the teacher scores the rest of the attempt given that mistake, so the student also learns how to continue from its own text. The "policy" in the name is the model being trained. On-policy means the data comes from the current version of that model.
+
+<figure class="image text-center" style="container-type: inline-size;">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit3-teacher-grades-tokens.html" title="The teacher grades the student's tokens" width="100%" style="border: 0; height: max(423px, min(calc(861px - 100cqw), calc((324px - 100cqw) * 9999)), min(484px, calc((500px - 100cqw) * 9999)));" loading="lazy"></iframe>
+  <figcaption>The student, Qwen3-1.7B, writes its own attempt and the teacher, Qwen3-8B, gives a probability to every token in it. Almost every token gets a high probability, but the 1 in [::1] gets 2% because the teacher expects -1. On-policy distillation corrects the student at that exact token, while SFT only sees text the teacher wrote. A button switches to a whole episode, where the tool result is masked context between the scored turns. The numbers are illustrative.</figcaption>
+</figure>
+
+Training needs only **prompts**, without traces, tests or a filter like Unit 2's rejection sampling. Failed attempts are trained on too, since the teacher has a target at every position of them.
+
+Generation now happens during training, so the student has to write new completions at every step, and the teacher has to score them.
+
+| | Off-policy | On-policy |
+|---|---|---|
+| Who writes the training text | the teacher, once, in advance | the student, at every step |
+| What the student learns from | the teacher's tokens or probabilities | the teacher's probabilities on the student's tokens |
+| What training needs | traces written in advance | prompts, and the teacher running during training |
+| Cost | low, data reused | higher, generation in the loop |
+| Sees its own mistakes | no | yes, inside the [first turn](./hands-on#the-first-turn) or over [whole episodes](./evaluate#distilling-whole-episodes) |
+
+<figure class="image text-center">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit3-off-vs-on-policy.html" title="Whose text does the student train on?" width="100%" style="border: 0; height: max(366px, min(366px, calc((1024px - 100vw) * 4000)));" loading="lazy"></iframe>
+  <figcaption>Off-policy, the teacher writes the traces once and the student trains on that text. On-policy, the student writes an attempt at every step and the teacher gives its probabilities for every token.</figcaption>
+</figure>
+
+## In TRL
+
+TRL's `DistillationTrainer` (version 1.18) is on-policy. It generates with the student, using vLLM for speed, and computes the loss against a teacher model loaded next to it. Its `beta` option picks the divergence: forward KL at `0.0`, reverse KL at `1.0` (the default), and a mix of the two in between, the generalized Jensen-Shannon divergence. The [advanced page](./advanced) explains when each one fits better.
+
+> [!TIP]
+> **In frontier models.** Several labs use on-policy distillation to merge RL experts into one model. They train one expert per domain with RL, then the student answers prompts from every domain and each prompt's expert scores the answer token by token. Xiaomi named this multi-teacher on-policy distillation (MOPD) for MiMo-V2-Flash, and DeepSeek-V4 uses more than ten domain teachers. The [MOPD article](https://huggingface.co/blog/sergiopaniego/mopd-trl) lists the models that use it and runs the recipe in TRL.

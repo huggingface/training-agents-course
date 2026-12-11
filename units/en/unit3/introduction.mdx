@@ -1,0 +1,25 @@
+# Introduction
+
+<img src="https://huggingface.co/datasets/training-agents-course/course-images/resolve/main/thumbnails/unit3.png" alt="Unit 3: Distillation" width="100%"/>
+
+In Unit 2 the student learned from a teacher's traces. It copied text the teacher had written, and it never saw what happens when it writes something itself. The score went up a lot, and in our evaluations the agent recovered from its own errors less often.
+
+This unit keeps the teacher, and the student does the writing. The student attempts the task, and at every position of that attempt the teacher gives its full probability distribution over the next token, which says what it would have written there. The student is trained to move its own distribution closer to the teacher's, on its own text. This is **on-policy distillation**.
+
+The map below places it next to the other methods of the course, and the [advanced page](./advanced) covers self-distillation.
+
+<figure class="image text-center" style="container-type: inline-size;">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit3-distillation-map.html" title="Where each method sits" width="100%" style="border: 0; height: max(calc(905px - 100cqw * 0.5), min(calc(1208px - 100cqw * 1.2), calc((388px - 100cqw) * 9999)), min(calc(793px - 100cqw * 0.2), calc((560px - 100cqw) * 9999)));" loading="lazy"></iframe>
+  <figcaption>Rows are who writes the text the student learns from, columns are the signal it learns from, and selecting a cell shows what the teacher needs and which unit covers it.</figcaption>
+</figure>
+
+In this unit's exercise the student writes only its **first turn** and the tool never runs, which the [hands-on](./hands-on#the-first-turn) explains. The [evaluation](./evaluate) checks what that does to the later turns, and compares it with distilling whole episodes, in the coding environment and on a data-analysis task.
+
+In this unit you'll learn:
+
+- **What distillation is**, and why a teacher's probabilities carry more information than its text.
+- **The difference between off-policy and on-policy distillation**, and where SFT on traces fits.
+- **What the teacher has to share with the student** for this to work.
+- **How it changes the agent**, compared with the baseline and with SFT.
+
+In the hands-on exercise you'll distill Qwen3-8B into Qwen3-1.7B with TRL's `DistillationTrainer` and evaluate the result. It costs about $1.40 on HF Jobs, evaluation included (approximate).

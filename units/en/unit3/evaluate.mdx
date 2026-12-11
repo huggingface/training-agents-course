@@ -1,0 +1,100 @@
+# Evaluate against the baseline
+
+Evaluate the distilled model with the [Unit 1 script](https://github.com/huggingface/training-agents-course/blob/main/scripts/unit1/evaluate.py), as in Unit 2, together with the base model in the same job, so both are compared on the same problems in the same run. The full agent runs here, with up to six turns.
+
+```bash
+hf jobs uv run \
+  --flavor l4x1 \
+  --timeout 1h \
+  -v hf://<you>/qwen3-1.7b-distill:/models/distill:ro \
+  scripts/unit1/evaluate.py \
+  --models Qwen/Qwen3-1.7B /models/distill \
+  --tokenizer Qwen/Qwen3-1.7B \
+  --num-samples 3
+```
+
+As in Unit 2, the job reads your private model as a read-only volume and gets no token. The logs end with two `[eval] RESULT` lines, one per model, and a `[compare]` line with your model's score minus the base model's and its 95% interval, explained in [Comparing two models in one job](../unit1/evaluating-agents#comparing-two-models-in-one-job). If the interval stays above 0, your model is better than the base model on these problems by more than the noise.
+
+About 15 minutes per model on an L4 ($0.80 per hour), so around 30 minutes and $0.40 for the two (approximate).
+
+
+## Our results
+
+We evaluated our distilled model in one job with the base model and our SFT model from Unit 2, on the 257 problems with three runs each. The `[compare]` line of the distilled model against the base model:
+
+```text
+[compare] /models/distill - Qwen/Qwen3-1.7B: +0.1379 [+0.1012, +0.1751], share of draws above 0 1.000, problems better/worse/tied 106/34/117
+```
+
+| Same job | Score | Gain over the base model, 95% interval | Problems better/worse/tied | Runs with a tool error | Recovered after a tool error |
+|---|---|---|---|---|---|
+| Qwen3-1.7B, no training | 0.480 | | | 395 of 771 (51%) | 28.1% |
+| Qwen3-1.7B after SFT (Unit 2) | 0.719 | +0.239 [+0.194, +0.283] | 139/23/95 | 270 of 771 (35%) | 22.2% |
+| **Qwen3-1.7B after on-policy distillation** | **0.618** | **+0.138 [+0.101, +0.175]** | **106/34/117** | **296 of 771 (38%)** | **28.0%** |
+
+Distillation raised the score from 0.480 to 0.618, a clear gain from training one turn, with the whole interval above 0. The teacher, Qwen3-8B, scored 0.790 in another job, with one run per problem. Over all our evaluations, from three training runs of the course script, the distilled model scored between 0.610 and 0.639, counting the matched control below.
+<figure class="image text-center" style="container-type: inline-size;">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit3-paired-result.html" title="Paired result of Unit 3" width="100%" style="border: 0; height: max(497px, min(calc(466px + 100cqw * 0.2), calc((568px - 100cqw) * 9999)));" loading="lazy"></iframe>
+  <figcaption>The first-turn distilled model and the base model in the same job: their scores, the gain with its 95% interval, and how many of the 257 problems got better, worse or stayed the same.</figcaption>
+</figure>
+
+
+In the same job, distillation scored 0.101 below SFT, with an interval of [-0.137, -0.065] from the `[compare]` line between the two. That comparison of methods isn't matched, though. The two runs differ in more than whose text the student trained on:
+
+- **Teacher**: SFT learned from Qwen3-32B (0.873), distillation from Qwen3-8B (0.790).
+- **What was trained**: SFT trained on complete traces, later turns included, while this run only trained the first turn.
+
+Distillation also cut tool errors, somewhat less than SFT did (99 fewer runs with an error than the base model, against 125 for SFT). Unlike SFT, it left recovery at the base model's level, 28.0% against 28.1%, while SFT dropped to 22.2%. Across our other evaluations the distilled model's recovery rate stayed between 25.9% and 30.5%, close to the base model's.
+
+A model that makes fewer errors tends to make them on harder problems, where recovering is harder ([Unit 1](../unit1/evaluating-agents#a-second-number-recovery)). Both models made fewer errors, SFT somewhat more, but that effect alone is unlikely to explain why only SFT's recovery dropped. Was it the student training on its own text, or did training on the first turn just leave later turns alone? A matched run answers that.
+
+## A matched control: the same teacher, off-policy
+
+The control keeps everything but whose text the student trains on. Qwen3-8B, the same teacher, wrote ten first turns for each of the 464 training problems, 4,640 in all, about as many as the 4,800 prompts of the distillation run. They were kept whether they were right or not, as distillation keeps the student's. The student then trained on them for one pass with the Unit 2 SFT script. We evaluated it in one job with the base model and our last distilled model:
+
+| Same job | Score | Runs with a tool error | Recovered after a tool error | Model turns per run |
+|---|---|---|---|---|
+| Qwen3-1.7B, no training | 0.510 | 382 of 771 | 33.5% | 3.4 |
+| SFT on the teacher's first turns (off-policy) | 0.621 | 234 of 771 | 3.8% | 6.0 |
+| On-policy distillation | 0.630 | 276 of 771 | 27.5% | 3.1 |
+
+The two scores are less than 0.01 apart in the same job, far less than either model's gain over the base model, but the agents behave very differently. The off-policy model uses all six turns of every run, and its trajectories show why. It writes the same first-turn tool call again after every tool result, even after the test it wrote prints "Test passed!". Every example it trained on stopped right after the first tool call, so it learned to write that call and nothing about what comes after one. It still scores, because the first call often defines a correct function. But when that call fails, it repeats it instead of fixing it, and its recovery drops to 3.8%.
+
+The distilled student also trained on the first turn only, but on text it wrote itself, and it kept handling the later turns as it did before training. So with the same teacher and a similar budget, on-policy training gave the same score and kept the agent's behavior in the turns it didn't train on, while off-policy training on first turns broke it. That's one run of each, on one task, but the difference in recovery is far beyond the [noise](../unit1/evaluating-agents#noise-in-the-recovery-rate).
+
+## Distilling whole episodes
+
+`DistillationTrainer` can also run an environment while the student generates, with the same `environment_factory` as `GRPOTrainer` ([Unit 5](../unit5/environment-factory)). [`scripts/unit3/train_distill_env.py`](https://github.com/huggingface/training-agents-course/blob/main/scripts/unit3/train_distill_env.py) uses it to train on whole episodes. Each episode gets its own session of the coding environment, and the student works through it as in the evaluation, running code, reading the output and fixing it for up to six rounds. The teacher scores every token the student wrote, in every turn, with the episode so far as context. The tool results are masked out of the loss, since the student didn't write them ([figure](./off-policy-vs-on-policy)). Everything else matches the first-turn script. See the [`DistillationTrainer` docs](https://huggingface.co/docs/trl/distillation_trainer) and TRL's [`distillation_data_analysis_env` example](https://github.com/huggingface/trl/tree/main/examples/distillation_data_analysis_env), which does the same in the data-analysis environment of Unit 5.
+
+```bash
+hf jobs uv run \
+  --flavor a100-large \
+  --timeout 3h \
+  -s HF_TOKEN \
+  scripts/unit3/train_distill_env.py \
+  --push-to <you>/qwen3-1.7b-distill-env \
+  --trackio-space-id <you>/training-agents-course-trackio
+```
+
+Our run took 136 minutes on an A100, about $5.70, against about 25 minutes and $1 for the first turn. To compare the two, add `-v hf://<you>/qwen3-1.7b-distill-env:/models/distill-env:ro` and `/models/distill-env` to the evaluation command above. We evaluated both with the base model in one job:
+
+| Same job | Score | Gain over the base model, 95% interval | Problems better/worse/tied | Runs with a tool error | Recovered after a tool error |
+|---|---|---|---|---|---|
+| Qwen3-1.7B, no training | 0.492 | | | 379 of 771 (49%) | 29.3% |
+| Distillation, first turn | 0.633 | +0.141 [+0.103, +0.177] | 100/27/130 | 297 of 771 (39%) | 25.9% |
+| Distillation, whole episodes | 0.626 | +0.134 [+0.096, +0.172] | 101/35/121 | 307 of 771 (40%) | 28.3% |
+
+```text
+[compare] /models/distill-env - /models/distill: -0.0065 [-0.0355, +0.0203], share of draws above 0 0.322, problems better/worse/tied 43/43/171
+```
+
+The two runs tie: 0.007 apart, with the interval on both sides of 0 and as many problems better as worse. Recovery was a little higher with whole episodes, 28.3% against 25.9%, but within the [noise](../unit1/evaluating-agents#noise-in-the-recovery-rate). On MBPP the first attempt decides most of the score, so the later turns have little left to fix.
+
+On tasks where the agent has to explore, read errors and try again, the later turns have more to fix. [`scripts/unit3/train_distill_data.py`](https://github.com/huggingface/training-agents-course/blob/main/scripts/unit3/train_distill_data.py) runs the same comparison on the data-analysis task of [Unit 5](../unit5/introduction). Qwen3.5-2B learns from Qwen3.5-9B for 28 steps on the same tasks either way, and Unit 5's evaluation scores both students next to the base model in one job (with `--experiment`, the whole comparison runs in a single job with no token). That job takes about 2 hours on an A100 (`a100-large`, $2.50 per hour), around $5: about 11 minutes of training on the first turn, about 1 hour on whole episodes and about 40 minutes to evaluate the three models. We trained both kinds, first turn and whole episodes, with three seeds each, three runs that differ only in their random sampling:
+
+<figure class="image text-center" style="container-type: inline-size;">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit3-data-episodes.html" title="Whole episodes against the first turn on data analysis" width="100%" style="border: 0; height: max(491px, min(569px, calc((524px - 100cqw) * 9999)));" loading="lazy"></iframe>
+  <figcaption>On the data-analysis agent, every seed distilled over whole episodes beats the first-turn run of the same seed, with a 95% interval above 0 on both task sets, and both kinds of distillation beat the base model.</figcaption>
+</figure>
+
+Here whole episodes win. On the 61 evaluation tasks with 16 turns per run, the base model scored 0.189, the first-turn students about 0.29 and the whole-episode students about 0.35. Every seed beats its first-turn run with the whole interval above 0, by +0.04 to +0.06 on the 194 harder `test` tasks and by +0.06 to +0.07 on the 61 evaluation tasks with 16 turns per run. With 10 turns, the limit Unit 5 uses, the gap on those 61 tasks was smaller, +0.04 to +0.05, and one seed's interval touched 0. The students trained on whole episodes explore longer before they answer, so more of their runs hit the turn limit. The six models and their training curves are public: [models](https://huggingface.co/training-agents-course?search_models=distill-data), [Trackio](https://huggingface.co/spaces/training-agents-course/distill-data-analysis-trackio).
