@@ -1,0 +1,24 @@
+# Conclusion
+
+In this unit you learned:
+
+- In **reinforcement learning** the model learns from a score on its own attempts, with no teacher. When the score comes from a program, like tests, the reward is **verifiable**.
+- **GRPO** samples a group of attempts per problem and compares each reward with the group average. The update pushes every token of an attempt up or down by that attempt's advantage. Problems the model always or never solves teach nothing.
+- A **reward function** in TRL is a Python function that gets the completions and the dataset columns. Ours runs the code of the first tool call against the tests.
+- In **reward hacking** the model gets the reward without solving the task. Our first reward ran the code with each test in a subprocess and counted exit code 0 as a pass, so an early `sys.exit(0)` passed every test. The coding environment closes that hole. Its interpreter refuses to import `sys`, and each test runs as its own step, so even code that ended early couldn't skip them. Evaluating with a separate check, and reading samples, is how you catch this kind of hole.
+- GRPO on the first turn raised the score from 0.480 to 0.639 in one job, a gain of 0.158 with a 95% interval far above 0. In that job it tied with on-policy distillation and stayed below SFT. The agent makes far fewer errors, and recovers less often when it does.
+
+Everything in this unit trained a single turn, scored on its own. The model never saw the result of its code during training. In the next unit the model acts in an environment during training, over several turns, and the reward comes at the end of the whole rollout. The task is new too, questions about data files that the model has to explore before it answers, and so is the model, Qwen3.5-2B.
+
+## Get the Fundamentals certificate
+
+With Units 2 to 4 done, you can get the Fundamentals certificate with your best model from these units. [Get the Fundamentals certificate](./certificate) explains how to submit it and how the certificate is graded.
+
+## Go deeper
+
+- [Reinforcement learning (livestream)](https://www.youtube.com/watch?v=ztdTed5egrM&t=1680s): from 28:00, why the group needs variation, GRPO next to DPO (Direct Preference Optimization) and PPO (Proximal Policy Optimization), and what healthy and failing runs look like in the curves. Its defaults for `epsilon` and `loss_type` are out of date, and its experiment runs the model's code in a plain subprocess, the hole explained in [Reward hacking](./reward-hacking)
+- [How frontier models train on outcomes in 2026](https://huggingface.co/blog/sergiopaniego/agentic-rl-2026)
+- [Fine-tuning a 350M model for structured outputs in 100 GRPO steps](https://huggingface.co/blog/grpo-with-trl-ifstruct)
+- [LLM Course, chapter 12](https://huggingface.co/learn/llm-course/chapter12/1): GRPO for reasoning models. It calls GRPO learning from preferences and uses a KL penalty, where this unit learns from a score with `beta=0.0` ([A few settings in TRL](./grpo#a-few-settings-in-trl))
+- [GRPO Trainer docs](https://huggingface.co/docs/trl/grpo_trainer)
+- [Post-Training AI](https://www.oreilly.com/library/view/post-training-ai/0642572382193/), Ben Burtenshaw's book (O'Reilly, early release), which covers RL with verifiable rewards and agentic environments
