@@ -23,7 +23,7 @@ The KL isn't symmetric. The **forward KL**, \\( \mathrm{KL}(\text{teacher} \,\|\
   <figcaption>Next-token probabilities after def reverse_words(. Switch between learning from the teacher's text (a one-hot target and the cross-entropy) and from its distribution (the KL divergence), then move the student towards the target. Illustrative numbers.</figcaption>
 </figure>
 
-In TRL 1.18, `DistillationTrainer` uses the reverse KL by default. At every token of the student's completion it computes the divergence over the full vocabulary and averages it over those tokens. Both distributions are taken at the same [`temperature`](../unit1/evaluating-agents#noise), which makes a distribution flatter above 1 and sharper below 1. Our script keeps the default, 1.0, which leaves them as the models give them. Some implementations use only the teacher's probability for the token the student sampled. The trainer's `beta` option moves between forward and reverse KL, as the [next page](./off-policy-vs-on-policy#in-trl) shows.
+In TRL 1.20, `DistillationTrainer` uses the reverse KL by default. At every token of the student's completion it computes the divergence over the full vocabulary and averages it over those tokens. Both distributions are taken at the same [`temperature`](../unit1/evaluating-agents#noise), which makes a distribution flatter above 1 and sharper below 1. Our script keeps the default, 1.0, which leaves them as the models give them. Some implementations use only the teacher's probability for the token the student sampled. The trainer's `beta` option moves between forward and reverse KL, as the [next page](./off-policy-vs-on-policy#in-trl) shows.
 
 ## A dense signal
 

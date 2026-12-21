@@ -1,4 +1,4 @@
-openenv==0.16.0
+openenv==1.1.0
 fastapi>=0.116.0
 uvicorn>=0.24.0
 
