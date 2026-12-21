@@ -1,0 +1,28 @@
+# Advanced: going further
+
+This page is optional. It covers variations of distillation you'll meet in papers and in TRL.
+
+## Forward and reverse KL
+
+As the [Teacher and student](./teacher-and-student) page showed, the KL divergence isn't symmetric, so "make the student close to the teacher" can mean two things:
+
+- **Forward KL** (teacher to student) punishes the student for giving low probability to anything the teacher likes. The student tries to cover every option the teacher considers, even if it ends up spreading itself thin. Papers call this **mode-covering**, where a **mode** is a peak of the distribution, here one of the options the teacher likes.
+- **Reverse KL** (student to teacher) punishes the student for giving probability to anything the teacher dislikes. The student can ignore some of the teacher's options, as long as what it does write is something the teacher would write too. Papers call this **mode-seeking**.
+
+For a small student that can't match a big teacher everywhere, reverse KL is often the better fit, because the student can cover only part of what the teacher does and still do that part the way the teacher would. That's why on-policy distillation usually uses it. In TRL 1.18's `DistillationTrainer`, `beta=1.0` (the default) is reverse KL, `beta=0.0` is forward KL, and values in between give a generalized Jensen-Shannon divergence (`0.5` is the standard one), which sits between the two.
+
+## Several teachers
+
+A single teacher has to be good at everything you want the student to learn. Another option is to train several **expert** models, each one with RL on its own domain, and then distill all of them into one student, each teacher giving its probabilities on the prompts from its domain. This is called **multi-teacher on-policy distillation (MOPD)** ([paper](https://huggingface.co/papers/2606.30406)), and TRL's `AsyncDistillationTrainer` supports several teacher servers for it. [MOPD: how frontier labs merge RL experts into one model](https://huggingface.co/blog/sergiopaniego/mopd-trl) explains the recipe and runs it in TRL.
+
+## Self-distillation
+
+The teacher doesn't have to be a different model. In **self-distillation**, the teacher is the same model with something extra in its prompt, for example a worked example or the correct answer. With that help it knows better what to write. The student, the same model without the help, writes its own attempts and is trained towards the teacher's probabilities on them, so it learns to do without the help. TRL has an experimental `SDFTTrainer` based on the paper [Self-Distillation Enables Continual Learning](https://huggingface.co/papers/2601.19897).
+
+## Teachers on a separate server
+
+In our script the teacher runs on the same GPU as the student, which limits its size. TRL's experimental `ServerDistillationTrainer` asks a separate vLLM server for the teacher's probabilities, so the teacher no longer has to fit next to the student. The server only returns the teacher's most likely tokens, so the loss uses a cut-down version of its distribution. TRL's experimental `AsyncDistillationTrainer` also serves the teacher separately, and generates with the student in the background, so a much bigger teacher fits and the GPU doesn't wait for generation. It doesn't support tools yet, so it can't train our agent.
+
+## Teachers with a different tokenizer
+
+Token-by-token distillation needs teacher and student to share a tokenizer. **GOLD** (General Online Logit Distillation) relaxes that by aligning the two tokenizations of the same text, so you can distill across model families. TRL has it as the experimental [`GOLDTrainer`](https://huggingface.co/docs/trl/gold_trainer).

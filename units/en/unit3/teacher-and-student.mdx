@@ -1,0 +1,40 @@
+# Teacher and student
+
+**Distillation** trains a small model, the **student**, to behave like a bigger one, the **teacher**. In Unit 2 you already did one form of it, training the student on the teacher's text as if each token the teacher wrote were the only correct one.
+
+At each step a language model gives a probability to every token in its vocabulary, and then one is sampled. When a teacher writes `def reverse_words(`, it might give the next token `s` 70%, `text` 20% and `sentence` 5% (illustrative numbers). The text only keeps the sampled token. The probabilities also say which alternatives were reasonable and how sure the teacher was.
+
+## From one token to a distribution
+
+Unit 2's loss is the [cross-entropy](../unit2/completion-only-loss#the-loss-on-the-counted-tokens), and its target is **one-hot**, 100% on the teacher's token and 0% on everything else. This is often called a **hard label**. If the teacher wrote `s`, the student is pushed towards `s`, and nothing in the loss says that `text` was a good second choice. Over many traces the teacher's sampled tokens add up to something like its distribution, but each example shows only one of them.
+
+From here on, \\( P \\) is the teacher's distribution and \\( Q \\) the student's. To keep the formulas short we leave out the tokens before \\( x_t \\), so Unit 2's \\( p(x_t \mid x_1, \ldots, x_{t-1}) \\) becomes \\( Q(x_t) \\) and the loss \\( -\log Q(x_t) \\).
+
+Distillation in the narrower sense trains on the teacher's probabilities instead, often called **soft labels** (or soft targets), pulling the student's distribution over the vocabulary towards the teacher's at each position. The usual measure of how far apart two distributions are is the **KL divergence** (Kullback-Leibler):
+
+$$\mathrm{KL}(P \,\|\, Q) = \sum_{v} P(v) \log \frac{P(v)}{Q(v)}$$
+
+The sum runs over every token \\( v \\) in the vocabulary. The KL is 0 when the two distributions are identical, never negative, and grows when \\( Q \\) gives little probability to tokens that \\( P \\) finds likely. If \\( P \\) is one-hot on the teacher's token \\( x_t \\), every other term has \\( P(v) = 0 \\) and counts as 0, so the sum becomes \\( -\log Q(x_t) \\), which is Unit 2's cross-entropy. SFT on text is the special case where the target keeps only the token the teacher wrote.
+
+The KL isn't symmetric. The **forward KL**, \\( \mathrm{KL}(\text{teacher} \,\|\, \text{student}) \\), weights each token by the teacher's probability, so it punishes the student most for missing tokens the teacher likes. The **reverse KL**, \\( \mathrm{KL}(\text{student} \,\|\, \text{teacher}) \\), weights each token by the student's probability, so it punishes the student most for putting probability on tokens the teacher rarely picks. The figure shows both, and the [advanced page](./advanced) explains when each one fits better.
+
+<figure class="image text-center">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit3-two-distributions.html" title="One position, two distributions" width="100%" style="border: 0; height: max(583px, min(744px, calc(754px - (100vw - 320px) * 0.34), calc((656px - 100vw) * 4000)), min(584px, calc(605px - (100vw - 656px) * 0.06), calc((100vw - 655px) * 4000), calc((1024px - 100vw) * 4000)));" loading="lazy"></iframe>
+  <figcaption>Next-token probabilities after def reverse_words(. Switch between learning from the teacher's text (a one-hot target and the cross-entropy) and from its distribution (the KL divergence), then move the student towards the target. Illustrative numbers.</figcaption>
+</figure>
+
+In TRL 1.18, `DistillationTrainer` uses the reverse KL by default. At every token of the student's completion it computes the divergence over the full vocabulary and averages it over those tokens. Both distributions are taken at the same [`temperature`](../unit1/evaluating-agents#noise), which makes a distribution flatter above 1 and sharper below 1. Our script keeps the default, 1.0, which leaves them as the models give them. Some implementations use only the teacher's probability for the token the student sampled. The trainer's `beta` option moves between forward and reverse KL, as the [next page](./off-policy-vs-on-policy#in-trl) shows.
+
+## A dense signal
+
+Training from a score gives the whole attempt one number, which says whether it worked but not which tokens were good. Distillation gives a target for every token, a **dense** signal, where a single reward at the end is a **sparse** one. A dense signal usually needs fewer examples to learn the same thing. That's the main argument of Thinking Machines' [On-Policy Distillation](https://thinkingmachines.ai/blog/on-policy-distillation/) post, which compares on-policy distillation with RL. The [Generalized Knowledge Distillation (GKD) paper](https://huggingface.co/papers/2306.13649), one of the first on on-policy distillation for language models, argues mainly from the mismatch between the text a student trains on and the text it writes itself, which the next page covers.
+
+## What the teacher has to share
+
+Qwen3-8B is Apache 2.0 like the Unit 2 teacher. With another teacher, check its license first, as [Unit 2](../unit2/learning-from-traces) explains.
+
+To compare distributions token by token, teacher and student must split text into the same tokens, so they need the **same tokenizer**. That's why this unit's teacher is Qwen3-8B, from the same family as the student. The [advanced page](./advanced) mentions a method that aligns different tokenizers.
+
+SFT only needs the teacher's text, so in Unit 2 any model, even one behind an API, could be the teacher. Distillation on probabilities needs the teacher's weights, or at least a server that returns its probabilities for every position. Storing them in advance isn't practical, since that would be a probability for each of the 151,936 tokens of the vocabulary at every position of every attempt, and in on-policy distillation the attempts don't exist until the student writes them.
+
+The teacher also runs during training, once for every batch the student generates. In our script it shares the GPU with the student, which is why we use the 8B model and not the 32B one from Unit 2. A 32B model in bfloat16 needs about 64 GB for its weights alone, which leaves no room for the student, its optimizer state and vLLM on an 80 GB GPU. Qwen3-8B scores 0.790 in our harness, compared with 0.873 for Qwen3-32B and 0.480 for the student in the job of the [evaluation page](./evaluate) (the teachers with one run per problem, the student with three). So 0.790, not 0.873, is the level to compare the distilled student with.

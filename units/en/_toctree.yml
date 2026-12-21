@@ -50,3 +50,22 @@
     title: "Advanced: going further"
   - local: unit2/conclusion
     title: "Conclusion"
+
+- title: "3. Distillation"
+  sections:
+  - local: unit3/introduction
+    title: "Introduction"
+  - local: unit3/teacher-and-student
+    title: "Teacher and student"
+  - local: unit3/off-policy-vs-on-policy
+    title: "Off-policy vs on-policy distillation"
+  - local: unit3/hands-on
+    title: "Hands-on: on-policy distillation"
+  - local: unit3/evaluate
+    title: "Evaluate against the baseline"
+  - local: unit3/quiz
+    title: "Quiz"
+  - local: unit3/advanced
+    title: "Advanced: going further"
+  - local: unit3/conclusion
+    title: "Conclusion"

@@ -1,0 +1,192 @@
+# Quiz
+
+These questions are a self-check. Nothing is graded or saved, and they don't count toward a certificate. Answer them on your own, without going back to the pages or asking your agent, and reread the parts behind the ones you miss. Some questions have more than one correct answer.
+
+### Q1: What does the student learn from in on-policy distillation?
+
+<Question
+choices={[
+  {
+    text: "The teacher's text, generated once before training starts",
+    explain: "That's off-policy, like SFT on traces in Unit 2.",
+    correct: false
+  },
+  {
+    text: "The teacher's probabilities at every token of the teacher's own traces",
+    explain: "That's still off-policy. The target is richer, but the text was written by the teacher.",
+    correct: false
+  },
+  {
+    text: "The teacher's probabilities at every token of text the student wrote",
+    explain: "Correct. The student writes, and the teacher scores every token of it.",
+    correct: true
+  },
+  {
+    text: "One score per attempt, from running the tests on the student's code",
+    explain: "That's a reward, the signal used in reinforcement learning. Distillation gives a target for every token.",
+    correct: false
+  }
+]}
+/>
+
+### Q2: Why does this unit use Qwen3-8B as the teacher instead of Qwen3-32B?
+
+<Question
+choices={[
+  {
+    text: "Qwen3-32B uses a different tokenizer, so token-level targets don't line up",
+    explain: "Both are Qwen3 models from the same family as the student, so they share the tokenizer. The reason is memory.",
+    correct: false
+  },
+  {
+    text: "The teacher runs next to the student on one GPU, and 32B leaves no room",
+    explain: "Correct. A 32B model needs about 64 GB in bfloat16 for its weights alone, too much next to the student, its optimizer and vLLM on an 80 GB GPU.",
+    correct: true
+  },
+  {
+    text: "A teacher closer to the student's level always yields a better student",
+    explain: "The unit doesn't claim that. It picks the 8B model because it fits, and it compares the student with 0.790 instead of 0.873.",
+    correct: false
+  },
+  {
+    text: "Qwen3-8B scores higher than Qwen3-32B in the course's harness",
+    explain: "It scores lower, 0.790 against 0.873 for Qwen3-32B.",
+    correct: false
+  }
+]}
+/>
+
+### Q3: What is exposure bias?
+
+<Question
+choices={[
+  {
+    text: "The student copies the teacher's habits, such as which tools it prefers",
+    explain: "That can happen, but it's not what the term means.",
+    correct: false
+  },
+  {
+    text: "The evaluation problems leak into the training data and inflate the score",
+    explain: "That's contamination, covered in Unit 1's advanced page.",
+    correct: false
+  },
+  {
+    text: "The student overweights tokens it saw often in training and ignores rare ones",
+    explain: "That isn't the term either. Exposure bias is about the prefixes the student trains after.",
+    correct: false
+  },
+  {
+    text: "Trained only on teacher text, the student never practiced after its own mistakes",
+    explain: "Correct. At inference a small mistake leaves it on text unlike anything it trained on, and the next mistake gets more likely. On-policy training reduces this.",
+    correct: true
+  }
+]}
+/>
+
+### Q4: The hands-on exercise only trains the first turn of the agent. Why?
+
+<Question
+choices={[
+  {
+    text: "Later turns can't be distilled, since the teacher only scores the plain text of a final answer",
+    explain: "A tool call is just text, and the teacher scores it like any other tokens. With an environment, it scores every turn.",
+    correct: false
+  },
+  {
+    text: "On MBPP the first attempt decides most of the score, and whole episodes tied with the first turn at more than five times the cost",
+    explain: "Correct. DistillationTrainer can run whole episodes in the coding environment, but on this task it didn't beat the cheaper first-turn run.",
+    correct: true
+  },
+  {
+    text: "Training the later turns broke the agent's recovery from tool errors",
+    explain: "That happened to the off-policy control. Whole-episode distillation kept recovery close to the first-turn run's.",
+    correct: false
+  },
+  {
+    text: "Running every turn would push the two models past the 80 GB of the GPU",
+    explain: "The whole-episode run fits on the same GPU. It costs time, not memory.",
+    correct: false
+  }
+]}
+/>
+
+### Q5: At one position, the teacher gives `s` 70% and `text` 20%, and its trace contains `s`. What target does each method train the student towards?
+
+<Question
+choices={[
+  {
+    text: "SFT: 70% on s and 20% on text. Distillation: 100% on s, the written token",
+    explain: "It's the other way around. The trace has no probabilities in it, only the token s.",
+    correct: false
+  },
+  {
+    text: "Both: 70% on s and 20% on text, but SFT sees fewer examples of it",
+    explain: "SFT never sees the teacher's probabilities, only the token it wrote.",
+    correct: false
+  },
+  {
+    text: "SFT: 100% on s. Distillation: 100% on the token the student sampled",
+    explain: "Distillation doesn't use a one-hot target. It uses the teacher's whole distribution at that position.",
+    correct: false
+  },
+  {
+    text: "SFT: 100% on s. Distillation: 70% on s, 20% on text, and so on",
+    explain: "Correct. The text keeps only the sampled token, so SFT's target is one-hot. Distillation keeps the alternatives too.",
+    correct: true
+  }
+]}
+/>
+
+### Q6: What does on-policy distillation need as training data?
+
+<Question
+choices={[
+  {
+    text: "Only prompts, with the teacher running during training to score attempts",
+    explain: "Correct. The student writes the text and the teacher scores it, so no traces or tests are needed in advance.",
+    correct: true
+  },
+  {
+    text: "Teacher traces that passed every test, as in Unit 2",
+    explain: "That's the data for SFT. On-policy distillation trains on what the student writes.",
+    correct: false
+  },
+  {
+    text: "Prompts with a test for each one, to reject the failed attempts",
+    explain: "There's no filter. Failed attempts are trained on too, since the teacher has a target at every position.",
+    correct: false
+  },
+  {
+    text: "Prompts and the teacher's probabilities, computed once and stored in advance",
+    explain: "The attempts don't exist until the student writes them, and storing 151,936 probabilities per position isn't practical either.",
+    correct: false
+  }
+]}
+/>
+
+### Q7: Qwen3-8B writes ten first turns for each of the 464 training problems, keeping them whether they are right or not. Qwen3-1.7B then trains on them for one epoch with the Unit 2 SFT script. How would you describe this setup?
+
+<Question
+choices={[
+  {
+    text: "On-policy, because the teacher is the same Qwen3-8B as in the distillation run",
+    explain: "The teacher doesn't decide it. What matters is who wrote the training text, and here it's the teacher.",
+    correct: false
+  },
+  {
+    text: "Off-policy, because the student trains on text the teacher wrote in advance",
+    explain: "Correct. This is the unit's matched control. It scored about the same as distillation, but its recovery fell to 3.8%.",
+    correct: true
+  },
+  {
+    text: "On-policy, because wrong first turns are kept, as distillation keeps the student's",
+    explain: "Keeping failed attempts doesn't make data on-policy. The student never wrote any of this text.",
+    correct: false
+  },
+  {
+    text: "Not distillation at all, because it never uses the teacher's probabilities",
+    explain: "SFT on a teacher's text is the simplest form of off-policy distillation, with a one-hot target.",
+    correct: false
+  }
+]}
+/>
