@@ -110,7 +110,7 @@ The settings below use a few more terms. The **learning rate** sets how big each
 
 The script updates every weight of the model, which is called **full fine-tuning**. For a 1.7B model that fits on one A100, so the script doesn't use LoRA, a lighter method that trains a small set of extra weights. The [advanced page](./advanced) explains when you'd want it.
 
-These are the settings `train_sft.py` changes from TRL's defaults, so you know what to change if you experiment. The Default column is what `SFTConfig` uses in TRL 1.18 when a setting isn't passed:
+These are the settings `train_sft.py` changes from TRL's defaults, so you know what to change if you experiment. The Default column is what `SFTConfig` uses in TRL 1.20 when a setting isn't passed:
 
 | Setting | Value | Default | Why |
 |---|---|---|---|
