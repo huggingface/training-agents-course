@@ -14,12 +14,12 @@
 
 # /// script
 # dependencies = [
-#     "vllm==0.29.0",
-#     "transformers==5.23.0",
+#     "vllm==0.35.0",
+#     "transformers==5.25.1",
 #     "openai==3.63.0",
 #     "datasets==5.2.0",
-#     "openenv==0.16.0",
-#     "openenv-coding_env @ git+https://github.com/openenv/OpenEnv@v0.16.0#subdirectory=envs/coding_env",
+#     "openenv==1.1.0",
+#     "openenv-coding_env @ git+https://github.com/openenv/OpenEnv@v1.1.0#subdirectory=envs/coding_env",
 # ]
 # ///
 
