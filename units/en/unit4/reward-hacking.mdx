@@ -50,7 +50,7 @@ In both cases the model's code ran in a place that could affect the reward and s
 
 With this reward, the `sys.exit(0)` example scores 0, and so does code that tries to read `/proc`. Each session being its own process also means nothing one attempt defines can reach another attempt's score.
 
-The restricted interpreter is the first barrier, but it isn't a full security sandbox, and code can sometimes find a way out of a restricted Python interpreter. On HF Jobs, what keeps the token safe is the process underneath, so even code that got out of the interpreter would find no token. Unit 5 explains these layers in more detail, and Units 5 and 6 cover sandboxes for when the model's code needs more freedom, such as real Python with pandas.
+The restricted interpreter is the first barrier, but it isn't a full security sandbox, and code can sometimes find a way out of a restricted Python interpreter. On HF Jobs, what keeps the token safe is the process underneath, so even code that got out of the interpreter would find no token. [Unit 5](../unit5/openenv#what-runs-the-code) explains these layers in more detail, and Units 5 and 6 cover sandboxes for when the model's code needs more freedom, such as real Python with pandas.
 
 <details>
 <summary>How the process underneath keeps the token safe</summary>
