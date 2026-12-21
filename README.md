@@ -9,7 +9,7 @@ Every exercise is a script that runs on [Hugging Face Jobs](https://huggingface.
 - **Read the course:** [hf.co/learn/training-agents-course](https://huggingface.co/learn/training-agents-course)
 - **Sign up:** follow the [course organization](https://huggingface.co/training-agents-course) on the Hub
 
-Units 0 to 4 are out now, Units 5 to 7 are coming next week.
+Units 0 to 4 are out now, Units 5 to 7 are coming soon.
 
 | Unit | Topic | Description |
 | ---- | ----- | ----------- |
