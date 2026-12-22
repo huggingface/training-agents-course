@@ -1,0 +1,207 @@
+# Quiz
+
+These questions are a self-check. Nothing is graded or saved, and they don't count toward a certificate. Answer them on your own, without going back to the pages or asking your agent, and reread the parts behind the ones you miss. Some questions have more than one correct answer.
+
+### Q1: What does an environment add compared with a reward function?
+
+<Question
+choices={[
+  {
+    text: "A teacher model that gives a probability for every token",
+    explain: "That's distillation. An environment doesn't need a teacher.",
+    correct: false
+  },
+  {
+    text: "A reward function that runs after every turn instead of at the end",
+    explain: "The environment scores the episode once, at the end. What it adds is what happens in between.",
+    correct: false
+  },
+  {
+    text: "State kept through the episode, tools to call, and its own reward",
+    explain: "Correct. The model can act several times and see the result of each action, and the environment scores the final state.",
+    correct: true
+  },
+  {
+    text: "A larger and more varied set of training tasks to sample from",
+    explain: "The tasks don't change. The --first-turn control trains on the same SmolDataEnvs tasks. The environment changes how each one is attempted.",
+    correct: false
+  }
+]}
+/>
+
+### Q2: In TRL's GRPOTrainer, what does max_completion_length limit when the model uses tools?
+
+<Question
+choices={[
+  {
+    text: "Each model turn separately, like the per-turn limit in evaluate_data.py",
+    explain: "That's how our evaluation script limits tokens, but not what this TRL setting does. It's the mismatch this unit describes.",
+    correct: false
+  },
+  {
+    text: "The whole episode after the prompt, model turns and tool results",
+    explain: "Correct. Set too low, it cuts long episodes short, often the ones where the model is fixing an error.",
+    correct: true
+  },
+  {
+    text: "Only the final answer the model writes after its last tool call",
+    explain: "It covers everything generated after the prompt, tool results included.",
+    correct: false
+  },
+  {
+    text: "The prompt plus the episode, so a long task leaves less room",
+    explain: "The prompt isn't counted. The limit starts after it.",
+    correct: false
+  }
+]}
+/>
+
+### Q3: In an environment class passed to environment_factory, which methods does TRL treat as tools?
+
+<Question
+choices={[
+  {
+    text: "Only the methods listed in a separate tools argument",
+    explain: "With environment_factory, the methods of the class are the tools.",
+    correct: false
+  },
+  {
+    text: "reset, step and get_reward, the interface every OpenEnv env shares",
+    explain: "reset and get_reward have special roles, and step is OpenEnv's call, used inside the tools through self.client.",
+    correct: false
+  },
+  {
+    text: "Every method of the class, including private ones with an underscore",
+    explain: "Only public methods become tools.",
+    correct: false
+  },
+  {
+    text: "Every public method other than reset and get_reward",
+    explain: "Correct. TRL builds each tool's schema from the method's name, type hints and docstring.",
+    correct: true
+  }
+]}
+/>
+
+### Q4: Two GRPO runs over episodes and two first-turn GRPO runs, with seeds 42 and 43, were evaluated next to the base model in one job. What does that evaluation support?
+
+<Question
+choices={[
+  {
+    text: "Training over episodes beat the base model with both seeds, first-turn GRPO with only one",
+    explain: "Correct. Both episodes runs are above the base model with paired intervals above 0. The first-turn runs went 7.2 points above it and 8.0 points below it.",
+    correct: true
+  },
+  {
+    text: "Episodes beat first-turn GRPO clearly with both seeds",
+    explain: "With seed 42 they tied, +0.002 with an interval of [-0.053, +0.057]. Only seed 43 gave a clear win.",
+    correct: false
+  },
+  {
+    text: "The score intervals alone show which model is best",
+    explain: "The intervals overlap a lot. That's why the page compares models with paired differences on the same tasks.",
+    correct: false
+  },
+  {
+    text: "First-turn GRPO is as good as episodes, since one of its runs scored 0.277",
+    explain: "Its other run scored 8.0 points below the base model. Two runs with the same settings can end up far apart.",
+    correct: false
+  }
+]}
+/>
+
+### Q5: An episode fails its first run_python call, reads the error, fixes the code and submits the right answer. The other 7 episodes of the same task also answer correctly. What does this episode teach the model?
+
+<Question
+choices={[
+  {
+    text: "Only the turn with the fix is made more likely",
+    explain: "GRPO can't tell which turn helped. When the advantage isn't 0, it applies to every token the model wrote, in every turn.",
+    correct: false
+  },
+  {
+    text: "The fix gets a positive advantage, since recovering is rewarded",
+    explain: "The reward only judges how the episode ended, and every episode here ended with 1.0.",
+    correct: false
+  },
+  {
+    text: "Nothing in this group, since every reward is 1.0 and every advantage 0",
+    explain: "Correct. GRPO compares each episode with its group. Fixing an error only pays off when other episodes of the same task did worse.",
+    correct: true
+  },
+  {
+    text: "The error message is learned along with the model's own turns",
+    explain: "The tool results are masked. Only the tokens the model wrote count in the loss.",
+    correct: false
+  }
+]}
+/>
+
+### Q6: You adapt the Unit 5 script for a new run and evaluate the result with `scripts/unit5/evaluate_data.py`, unchanged. Which of these settings make the training loop differ from the evaluation harness? (Select all that apply)
+
+```python
+GRPOConfig(
+    max_tool_calling_iterations=9,
+    max_completion_length=1024,
+    chat_template_kwargs={"enable_thinking": True},
+    num_generations=4,
+    learning_rate=1e-6,
+)
+```
+
+<Question
+choices={[
+  {
+    text: "max_tool_calling_iterations=9",
+    explain: "Nine rounds of tool calls plus a last model turn give the ten turns of the evaluation harness.",
+    correct: false
+  },
+  {
+    text: "max_completion_length=1024",
+    explain: "Correct. In TRL it limits the whole episode, while the evaluation allows 2,048 tokens per turn. Long episodes would be cut short.",
+    correct: true
+  },
+  {
+    text: "enable_thinking=True",
+    explain: "Correct. The evaluation runs with thinking off, so the model would train on a format it isn't evaluated in.",
+    correct: true
+  },
+  {
+    text: "num_generations=4",
+    explain: "The group size sets how many episodes are compared per task. Each episode still runs the way the evaluation runs it.",
+    correct: false
+  },
+  {
+    text: "learning_rate=1e-6",
+    explain: "The learning rate changes how big each update is. It has nothing to do with what the model sees.",
+    correct: false
+  }
+]}
+/>
+
+### Q7: How do OpenEnv and Harbor relate?
+
+<Question
+choices={[
+  {
+    text: "Harbor is the newer name of OpenEnv, and both define the same thing",
+    explain: "They are two projects. OpenEnv defines environments, and Harbor defines tasks.",
+    correct: false
+  },
+  {
+    text: "OpenEnv defines environments your loop calls turn by turn, and Harbor defines tasks a full agent harness works on in a sandbox",
+    explain: "Correct. OpenEnv's Harbor environment connects them. It runs a Harbor dataset with the agent and sandbox you pick and returns the reward with the tokens of every model call.",
+    correct: true
+  },
+  {
+    text: "Harbor defines environments with reset and step, and OpenEnv defines the tasks they serve",
+    explain: "It's the other way around. An OpenEnv environment is a server with reset, step and tools, and a Harbor task is a folder with an instruction, a Dockerfile, a test and a reference solution.",
+    correct: false
+  },
+  {
+    text: "They can't be used together, so a trainer has to pick one of them",
+    explain: "OpenEnv's Harbor environment runs Harbor tasks, and Unit 6 trains through a real harness this way.",
+    correct: false
+  }
+]}
+/>

@@ -1,0 +1,19 @@
+# Introduction
+
+<img src="https://huggingface.co/datasets/training-agents-course/course-images/resolve/main/thumbnails/unit5.png" alt="Unit 5: RL environments" width="100%"/>
+
+Units 1 to 4 trained Qwen3-1.7B on MBPP, where each task is a short Python function. On those tasks the first attempt already decides most of the score. Unit 4 trained the first turn only, and in Unit 3 distilling whole episodes tied with distilling the first turn on MBPP, but won on data-analysis tasks. This unit and the next train on whole episodes, every turn from the task to the final answer, so they move to a task where the later turns matter more. The model answers questions about real data files, and to do that it has to look at the data before it answers. The model changes to Qwen3.5-2B, small but able to solve some of these tasks, which RL needs to get started.
+
+The tasks come from [SmolDataEnvs](https://huggingface.co/datasets/FineEnvs/SmolDataEnvs). Each one is a question about one or more CSV, TSV or JSON files from a Kaggle dataset, such as the share of passengers in some class who survived, or the month with the most sales. The model gets two tools. `run_python` runs code in a live Python session with pandas, and `submit_answer` hands in the final answer. It reads the files, sees what comes back, fixes what went wrong and answers, for up to ten turns. The environment then grades the answer with the dataset's own grader and returns a reward of 1 or 0.
+
+In this unit you'll learn:
+
+- what an environment adds to RL compared with a reward function, and why several turns matter on this task,
+- what OpenEnv is, and how the data-analysis environment runs the model's code safely,
+- how to connect an environment to TRL's `GRPOTrainer` with `environment_factory`,
+- how to build and share your own environment,
+- how to compare two trained models fairly, task by task and in the same job, when one evaluation is noisy.
+
+In the hands-on exercise you'll train Qwen3.5-2B with GRPO over whole episodes, then evaluate it next to the base model. As a control, the same script can also train on the first turn only, the Unit 4 way. Training on episodes takes about 1.5 to 2 hours on an A100, and the whole unit costs about $5.50 to $7, or about $7 to $8.50 with the first-turn control.
+
+The scores on this task are low. The base model answers about 20% of the held-out runs correctly, so expect small gains and read them against the noise ([evaluation page](./evaluate)).

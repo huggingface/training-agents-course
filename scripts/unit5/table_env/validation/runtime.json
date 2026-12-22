@@ -1,0 +1,8 @@
+{
+  "plan_schema_version": "1",
+  "reset": {"episode_id": "apples-total", "seed": 0, "options": {"task_id": 0}},
+  "actions": [
+    {"tool": "filter", "column": "fruit", "value": "apples"},
+    {"tool": "submit_answer", "value": "73"}
+  ]
+}

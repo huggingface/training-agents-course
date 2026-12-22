@@ -1,0 +1,121 @@
+# OpenEnv
+
+[OpenEnv](https://openenv.github.io/OpenEnv/main/) is an open-source framework for building environments for agents and sharing them. Its code is on [GitHub](https://github.com/openenv/OpenEnv). The coding environment of Units 1 to 4 and the data-analysis environment of this unit are both OpenEnv environments.
+
+## Reset and step
+
+Every OpenEnv environment has the same small interface, borrowed from classic RL libraries like Gym:
+
+- **`reset()`** starts a new episode. For the coding environment, that means a fresh Python session.
+- **`step(action)`** applies one action and returns an **observation**, plus a reward and a `done` flag when the environment has them. For the coding environment, the action is some code, and the observation has the code's `stdout`, `stderr` and `exit_code`.
+- **`state()`** returns information about the current episode, such as how many steps it has taken.
+
+Here is the coding environment you've used since Unit 1, called directly from Python, with no model involved:
+
+```python
+from coding_env import CodeAction, CodingEnv
+
+with CodingEnv(base_url="http://localhost:8000").sync() as env:
+    env.reset()
+    env.step(CodeAction(code="def add(a, b):\n    return a + b"))
+    result = env.step(CodeAction(code="print(add(2, 3))"))
+    print(result.observation.stdout)     # 5
+    print(result.observation.exit_code)  # 0
+```
+
+The second step can use `add` because the session from the first step is still alive, the state of the [previous page](./from-rewards-to-environments).
+
+## Environments with tools
+
+The coding environment has a single kind of action. The data-analysis environment, [`data_analysis_env`](https://github.com/openenv/OpenEnv/tree/main/envs/data_analysis_env), has two tools, and it describes them the way many agent frameworks do, through the Model Context Protocol (MCP). Each tool has a name, a description and typed arguments, and the client calls it by name:
+
+```python
+from openenv.core.env_server.mcp_types import CallToolAction
+
+from data_analysis_env import DataAnalysisEnv
+
+with DataAnalysisEnv(base_url="http://localhost:8000").sync() as env:
+    result = env.reset(split="eval", seed=0)
+    meta = result.observation.metadata
+    print(meta["prompt"])  # the question, the file paths and the rules
+
+    print(env.call_tool("run_python", code=f"import pandas as pd\ndf = pd.read_csv({meta['files'][0]!r})\ndf.shape"))
+
+    result = env.step(CallToolAction(tool_name="submit_answer", arguments={"answer": "0.83"}))
+    print(result.reward, result.done)  # 1.0 or 0.0, True
+```
+
+`reset` picks a task, from a split and an optional `task_id`, downloads its files and opens a fresh session. Its observation carries the prompt, the question and the paths of the files, never the answer. `call_tool` runs a tool and returns its text. The answer goes through `step`, because the reward arrives on the observation of the step that calls `submit_answer`, which also ends the episode.
+
+The environment grades the answer with the grader that ships with SmolDataEnvs, which compares strings and numbers with each task's own tolerance and uses no model as a judge. The gold answers stay in the server process, out of the prompt, the observations, the state and the logs.
+
+## Client and server
+
+An OpenEnv environment runs as a **server**, and your code talks to it through a **client** over a WebSocket connection. Each connection gets its own session, so many episodes can run at once against one server without seeing each other's variables.
+
+The environment can run on your machine, in a Docker container, or as a Space on the Hugging Face Hub that you connect to by URL, with the same client code. The [OpenEnv organization](https://huggingface.co/openenv) hosts many of them, from games like chess and Wordle to coding, browser and terminal tasks. Opening one of those Spaces, or duplicating it, is a quick way to try an environment by hand.
+
+> [!TIP]
+> In the course scripts the environment server starts inside the same HF Job as the training or the evaluation. A shared Space can stop answering when several jobs send it episodes at once. For the data-analysis environment it's also what makes the security below work, since the server has to run as root to give every session its own user, and Spaces don't run containers as root.
+
+<figure class="image text-center" style="container-type: inline-size;">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit5-client-server.html" title="Client, server and sessions" width="100%" style="border: 0; height: max(calc(919px - 100cqw * 0.3), min(calc(972px - 100cqw * 0.4), calc((468px - 100cqw) * 9999)));" loading="lazy"></iframe>
+  <figcaption>How the course scripts run the data-analysis environment. The training process, the only one that holds your token, opens one client per episode, and each WebSocket connection gets its own session on an environment server started inside the same HF Job. Every session runs in its own worker process as its own user. Hover over or tap a layer of session 3 to see what it prevents. The same client code can also connect to a Space by URL.</figcaption>
+</figure>
+
+## What runs the code
+
+Model-written code runs inside your training job, which holds your token, and a model trained with RL learns to use any gap that raises its reward (see [reward hacking](../unit4/reward-hacking) in Unit 4). The two environments handle that differently.
+
+The coding environment runs the code with the restricted interpreter from [smolagents](https://huggingface.co/docs/smolagents). That isn't a full security sandbox, so each session also runs in its own process with no token to read, which is why Unit 4's reward sends the code there (see [Closing the hole](../unit4/reward-hacking#closing-the-hole)).
+
+The data-analysis environment runs real CPython, because a restricted interpreter rejects too much ordinary pandas. Real Python can read files, open sockets and, through `/proc`, read the environment of the process that started it, which in a training job holds your token (see [Keep secrets out](../unit6/sandboxes#keep-secrets-out) in Unit 6). The environment protects against that with layers, from the strongest:
+
+1. **A user per session** keeps the code away from your token, the server's memory and other sessions' files. It's why the server runs as root.
+2. **No sockets** keeps the code off the network, where it could look up the public dataset's answers and make the reward meaningless.
+3. **Limits and a clean environment** stop code that runs forever or eats memory, and keep the server's variables out of the session.
+4. **An audit hook** refuses reads outside the task's files and other known escapes, as an extra layer.
+
+On your own machines, check that the server logs `network: blocked by seccomp` (or `isolated`) and not `network: NOT isolated`.
+
+<details>
+<summary>How each layer works</summary>
+
+In the coding environment, the restricted interpreter only allows a list of safe imports. Each session's process gets only a few basic environment variables, runs as the unprivileged user `nobody` when the server runs as root, and is non-dumpable, so it can't read a token or the memory of the server or of another session. Code that got out of the interpreter would still find no token.
+
+In the data-analysis environment, an example of what a restricted interpreter rejects is selecting a list of columns with `df[['a', 'b']]`. Real CPython runs it, as a notebook does.
+
+1. **A user per session.** When the server runs as root on Linux, as inside an HF Job, each session's worker switches to its own unprivileged user before any model code runs. That user can't read the trainer's or the server's environment or memory, files only root can read, or another session's files.
+2. **No sockets.** Each worker also installs a **seccomp filter**, a list of system calls the Linux kernel refuses for that process and its children. This one refuses to create sockets, so the code can't open a connection to anything, on the internet or on the same machine. It needs no special permission, so it works inside an HF Job. With the `CAP_SYS_ADMIN` capability the workers would also get their own network namespace, with no network interface. HF Jobs doesn't grant it, so there the server logs `network: blocked by seccomp`, followed by why the namespace couldn't be created.
+3. **Limits and a clean environment.** Each call has a 30-second timeout and each session a memory cap. The worker's environment variables are a short allowlist, never a copy of the server's.
+4. **An audit hook.** A Python audit hook refuses reads outside the task's files, the session's own folder and the Python installation, as well as sockets, subprocesses and other known escapes. Code can get around an audit hook, so it's only an extra layer on top of the others.
+
+On HF Jobs, the user per session is what keeps your token safe, and the course scripts never put the token on a command line or in a file others can read. On your own machines, `isolated` means the workers got the network namespace, and `network: NOT isolated` means neither the namespace nor the seccomp filter applies, as on a machine that isn't Linux.
+
+The environment downloads each task's files itself, with requests that never carry a token, into a folder the model's code can read but not change.
+
+</details>
+
+## One environment, several uses
+
+The coding environment scored the baseline in [Unit 1](../unit1/hands-on) and computed the reward of a single turn in [Unit 4](../unit4/reward-functions). The data-analysis environment does both, and one more:
+
+- the evaluation script runs each task in a session with the model frozen, and the environment grades the answer,
+- the training script runs its episodes in it, and the grade is the reward,
+- with `--first-turn`, the reward runs the code of the first turn in a fresh session and grades what it prints.
+
+So the reward you train on and the score you evaluate with come from the same tasks, tools and grader.
+
+Distillation is another use. TRL's `DistillationTrainer` takes the same `environment_factory`, so the student works through whole episodes and a teacher scores every turn, as in [Unit 3](../unit3/evaluate#distilling-whole-episodes).
+
+## OpenEnv and Harbor
+
+You'll also meet [Harbor](https://harborframework.com/), the framework behind [Terminal-Bench](https://www.tbench.ai/). The two projects describe different things and work together.
+
+| | OpenEnv | Harbor |
+|---|---|---|
+| What you define | An environment: a server with `reset`, `step` and tools that your code calls turn by turn | A task: a folder with an instruction, a Dockerfile for the sandbox, a test that writes the reward and a reference solution |
+| Who runs the episode | Your training or evaluation loop, one tool call at a time | A full agent harness, such as Claude Code, Codex, OpenCode or Pi, working in the task's sandbox until it stops |
+| Typical use | Training environments of any kind: games, a Python session, tool APIs | Coding and terminal tasks in containers, for benchmarks and for training through a harness |
+
+OpenEnv's [Harbor environment](https://openenv.github.io/OpenEnv/main/environments/harbor) connects them. It runs any Harbor dataset with the agent and sandbox you pick, and returns the verifier's reward with the tokens of every model call, so a trainer can learn from them. [Unit 6](../unit6/training-through-a-harness) trains through a real harness this way. In this unit the training loop is the harness, so an OpenEnv environment serves the tasks directly. [Advanced: going further](./advanced#what-a-task-is-made-of) covers the Harbor task format.
