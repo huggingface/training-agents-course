@@ -70,6 +70,9 @@ hf jobs inspect <job_id>   # status, and the error message if it failed
 hf jobs cancel <job_id>    # stop a job
 ```
 
+> [!TIP]
+> **If a job stays in `SCHEDULING`**, the GPU you asked for is busy (you aren't billed while it waits). Check the live availability on [your Jobs settings page](https://huggingface.co/settings/jobs?type=availability) and pick a flavor with the same GPU memory: for the `l4x1` commands in this course, `a10g-small` or `a10g-large`. Add `--scheduling-timeout 30m` to make a job fail instead of waiting for hours ([Jobs configuration](https://huggingface.co/docs/hub/jobs-configuration)).
+
 The course scripts run with `hf jobs uv run`, a variant that runs a Python script and installs the dependencies listed at the top of the file. You'll use it for the first time in Unit 1.
 
 ## 4. See a curve in Trackio
