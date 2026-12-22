@@ -1,10 +1,10 @@
 # /// script
 # dependencies = [
-#     "trl[vllm]==1.19.0",
-#     "vllm==0.29.0",
-#     "transformers==5.23.0",
+#     "trl[vllm]==1.20.0",
+#     "vllm==0.35.0",
+#     "transformers==5.25.1",
 #     "datasets==5.2.0",
-#     "trackio==0.46.0",
+#     "trackio==0.47.0",
 # ]
 # ///
 

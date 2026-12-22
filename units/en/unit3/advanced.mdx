@@ -9,7 +9,7 @@ As the [Teacher and student](./teacher-and-student) page showed, the KL divergen
 - **Forward KL** (teacher to student) punishes the student for giving low probability to anything the teacher likes. The student tries to cover every option the teacher considers, even if it ends up spreading itself thin. Papers call this **mode-covering**, where a **mode** is a peak of the distribution, here one of the options the teacher likes.
 - **Reverse KL** (student to teacher) punishes the student for giving probability to anything the teacher dislikes. The student can ignore some of the teacher's options, as long as what it does write is something the teacher would write too. Papers call this **mode-seeking**.
 
-For a small student that can't match a big teacher everywhere, reverse KL is often the better fit, because the student can cover only part of what the teacher does and still do that part the way the teacher would. That's why on-policy distillation usually uses it. In TRL 1.18's `DistillationTrainer`, `beta=1.0` (the default) is reverse KL, `beta=0.0` is forward KL, and values in between give a generalized Jensen-Shannon divergence (`0.5` is the standard one), which sits between the two.
+For a small student that can't match a big teacher everywhere, reverse KL is often the better fit, because the student can cover only part of what the teacher does and still do that part the way the teacher would. That's why on-policy distillation usually uses it. In TRL 1.20's `DistillationTrainer`, `beta=1.0` (the default) is reverse KL, `beta=0.0` is forward KL, and values in between give a generalized Jensen-Shannon divergence (`0.5` is the standard one), which sits between the two.
 
 ## Several teachers
 
