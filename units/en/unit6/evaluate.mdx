@@ -1,0 +1,38 @@
+# Evaluate against the baseline
+
+Evaluate the model with [Unit 5's evaluation script](https://github.com/huggingface/training-agents-course/blob/main/scripts/unit5/evaluate_data.py), in the same job as the base model and Unit 5's synchronous run. Replace the model repos with yours:
+
+```bash
+hf jobs uv run \
+  --flavor a100-large \
+  --timeout 3h \
+  -v hf://<you>/qwen3.5-2b-grpo-data-env:/models/sync:ro \
+  -v hf://<you>/qwen3.5-2b-async-grpo-data:/models/async:ro \
+  scripts/unit5/evaluate_data.py \
+  --models base=Qwen/Qwen3.5-2B sync=/models/sync async=/models/async \
+  --num-samples 8
+```
+
+The trained models are mounted as volumes, so the job needs no token. Each model answers each of Unit 5's 61 eval tasks 8 times, and the job ends with the `[compare]` lines, as in [Unit 5](../unit5/evaluate).
+
+It takes about 40 minutes on an A100 (`a100-large`, $2.50 per hour), around $1.70 for the three.
+
+## Comparing the two trainers
+
+This is not a matched comparison. The async run trained on 885 tasks and the synchronous one on 160, so the gap shows what getting through more tasks in less time buys, not that the async trainer learns more from each task. All three models ran in the job of the [Unit 5 evaluation page](../unit5/evaluate#our-results), and the synchronous run is Unit 5's episodes run with seed 42. The async run scored 0.428 against 0.279 for the synchronous one, 15.0 points ahead on the same tasks, with a paired interval of [+9.0, +21.3] points. It was better on 34 tasks and worse on 8, and 16.4 points ahead of Unit 5's second episodes run, the one with seed 43. Much of the gap is in how the runs end. The async model called `submit_answer` in 84% of its runs and ran out of turns in 16%, against 41% and 58% for the synchronous one. It trained in about a third of the wall-clock time, 35 minutes against 101, with twice the GPUs.
+
+Both runs trained Qwen3.5-2B with the same tools, prompt and ten-turn limit, the same reward and 8 attempts per task. The synchronous run saw 160 tasks once, in 40 steps, and the async run the whole training split once, 885 tasks in 70 steps. At Unit 5's pace, 2.3 to 3.2 minutes per step of 4 tasks, a synchronous run on all 885 tasks would take about 8.5 to 12 hours on one A100. We didn't run it.
+
+| Run | Score, 95% interval | Recovered after a tool error | Training time | GPUs |
+|---|---|---|---|---|
+| Qwen3.5-2B, no training | 0.205 [0.137, 0.281] | 14.6% | | |
+| `GRPOTrainer` (Unit 5 script) | 0.279 [0.197, 0.363] | 18.7% | 101 min | 1 A100 |
+| **`AsyncGRPOTrainer` (this unit)** | **0.428 [0.328, 0.533]** | **33.0%** | **35 min** | **2 H200** |
+
+**Recovered after a tool error** is the recovery rate from [Unit 1](../unit1/evaluating-agents#noise-in-the-recovery-rate), here the share of runs with at least one tool error (a `run_python` call that raised, timed out or crashed) that still ended with the right answer. Each model prints it in its `runs hit a tool error` line. A gap of about 18 points over the base model is well beyond the 10 points or so that a recovery difference needed to stand out in Unit 1, with about 400 such runs per model here.
+
+The two runs used different hardware, so the training times only show the order of magnitude. In GPU time the async run used about 1.2 H200 hours (two GPUs for 35 minutes), and the synchronous one about 1.7 A100 hours.
+
+One training setting differs between the two runs. Unit 5's `max_completion_length` of 8,192 tokens covered the whole episode, while the async run had 2,048 tokens per model turn within vLLM's context length (65,536 tokens) and the 32,768-token rows ([Differences from GRPOTrainer](./async-rl#differences-from-grpotrainer)), so it allowed longer episodes. In a run of the synchronous script, 3.5% of the episodes hit the 8,192-token limit on average (`completions/clipped_ratio`), and up to 16% in some steps. In the async run, 0.3% were cut, and the longest episode reached about 12,800 tokens. The synchronous run lost more episodes to its limit, which can explain part of the gap in score.
+
+The synchronous run is cheaper to set up, on one A100 that vLLM and the trainer share, which is easier to find and cheaper per hour. The gap between the two trainers grows with the length and spread of the episodes, which is why labs training agents in real harnesses train asynchronously.

@@ -1,0 +1,62 @@
+# Multi-harness training
+
+This page is optional reading with no hands-on. It reports results from the FineEnvs [multi-harness RL guide](https://huggingface.co/spaces/FineEnvs/multi-harness-rl) and related write-ups.
+
+## The same model in different agents
+
+An agent product decides most of what the model sees, from the system prompt and the tool names to how tool results are formatted and when the run stops. OpenCode gives the model a `bash` tool and file tools, and another agent may give it a single `run` command or ask for a patch format. A model that works well in one can make many more mistakes in another on the same task. Unit 5 showed a small version of this ([What a mismatch costs](../unit5/from-rewards-to-environments#what-a-mismatch-costs)), and two real agents differ in far more settings. Here **harness** means the whole agent product, in the broad sense from [Unit 1](../unit1/vocabulary).
+
+### Same weights, different scores
+
+- **One model under four harnesses.** The FineEnvs guide evaluated [LFM2.5-2.6B](https://huggingface.co/LiquidAI/LFM2.5-2.6B) before training on 250 held-out data-analysis tasks, each run once per harness. It solved 62% under Mini-SWE-Agent and 33% under Claude Code, a 29-point gap. Liquid AI's [release post](https://www.liquid.ai/blog/lfm2-5-2-6b) names Hermes Agent and OpenClaw as its training harnesses, so as far as the post says, all four were new to it.
+- **A model moved to a harness it never saw.** The [Orchard paper](https://huggingface.co/papers/2605.15040) (Table 9) ran the open coding model OpenSWE-32B under three harnesses. On SWE-bench Verified it measured 54.9% under Mini-SWE-Agent, which the paper counts as seen in training, and 3.6% under Kimi-CLI, which none of the compared models trained with. The table also lists 62.4% under OpenHands, the score OpenSWE's own authors reported. The paper calls this a **degraded resolve rate**. In a **catastrophic format failure**, Scale-SWE produced malformed tool calls under every harness except OpenHands and had no score at all.
+- **The course's own SFT model.** After the [optional SFT exercise](./training-through-a-harness#optional-sft-on-a-black-box-agents-traces), Qwen3.5-2B went from 7.6% to 33.3% in OpenCode on the 144 tasks of SmolDataEnvs' eval split, and scored 0.006 against 0.205 for the base model in the course's harness, on the 61 tasks of `eval_verified`.
+
+### Three ways to overfit to a harness
+
+The [KAT-Coder-V2.5 report](https://huggingface.co/papers/2607.05471) says a model trained in one fixed harness often learns "how to solve the task under that particular harness's interface conventions." It names three kinds of overfitting, each matching a part of the agent as Unit 1 defines it:
+
+| Overfitting to | Part of the agent (Unit 1) | What the model comes to depend on |
+|---|---|---|
+| **Format** | The scaffolding | One harness's tool names, argument names and call format. When they change, more of its calls fail to parse. |
+| **Context structure** | What the harness shows the model from earlier steps | The order in which one harness lays out the history. When the layout changes, for example when another harness compresses old turns, the model does worse. |
+| **Control flow** | The loop | When the harness asks it to reflect and when it stops the run. In a harness that doesn't do these for it, the model doesn't plan on its own. |
+
+The FineEnvs guide illustrates format overfitting with a model that learned a write tool called `Write`, with a `file_path` argument:
+
+```json
+{"type": "tool_use", "name": "Write", "input": {"file_path": "/workdir/answer.txt", "content": "25.4"}}
+```
+
+A harness whose tool is called `write`, with a `filePath` argument, rejects this call with `AI_NoSuchToolError` before the tool runs, and the argument is spelled differently too. The turn is lost although the answer is right. The guide doesn't say how often this happened in its runs.
+
+## Training inside several harnesses
+
+Training through one harness extends to several. The guide does it with TRL, OpenEnv and Harbor, and the agents run unmodified.
+
+<figure class="image text-center" style="container-type: inline-size;">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit6-multi-harness-setup.html" title="One model, four harnesses, one trainer" width="100%" style="border: 0; height: max(454px, min(calc(795px - 100cqw * 0.2), calc((648px - 100cqw) * 9999)));" loading="lazy"></iframe>
+  <figcaption>The multi-harness setup of the FineEnvs guide. Every run calls the same vLLM model through the capture proxy, whichever harness it runs in, and the trainer learns from the traces of all four. Select a harness to see how it finds the proxy.</figcaption>
+</figure>
+
+The harness is picked once per GRPO group, so the advantage compares only what the model did. Mixed harnesses in one group would give part of the advantage to whichever harness suited the model better.
+
+### What it changed for a small model
+
+The guide trained LFM2.5-2.6B with async GRPO for 1,000 steps on 1,000 data-analysis tasks twice, once in OpenCode only and once across the four harnesses, and evaluated both under all four. The score is **pass@1**, the share of tasks solved on the first attempt, at step 1,000.
+
+<figure class="image text-center">
+  <iframe src="https://training-agents-course-figures.static.hf.space/unit6-one-model-many-harnesses.html" title="One model, four harnesses" width="100%" style="border: 0; height: max(512px, min(696px, calc(702px - (100vw - 320px) * 0.26), calc((656px - 100vw) * 4000)), min(512px, calc((100vw - 655px) * 4000), calc((1024px - 100vw) * 4000)));" loading="lazy"></iframe>
+  <figcaption>LFM2.5-2.6B before training, after RL in OpenCode only, and after RL across four harnesses, evaluated under each harness. Switch between pass@1 and tool calls per task. Numbers from the FineEnvs guide, step 1,000.</figcaption>
+</figure>
+
+- **The OpenCode-only model is best in OpenCode,** the harness it trained in, with 58.0% against 49.6%.
+- **The multi-harness model is better under Claude Code** (48.8% against 42.0%) **and Codex** (53.6% against 43.2%). Under Mini-SWE-Agent the two are close, at 66.0% for the OpenCode-only model and 64.8% for the multi-harness one.
+- **Overall they end at 52.3% and 54.2%.** They are 10 and 12 points above the base model's 42.2%, and the guide counts the 1.9-point gap between them as noise.
+- **The multi-harness model makes fewer tool calls under every harness.** The OpenCode-only model saved calls mostly in OpenCode and Codex, and under Claude Code, on the tasks both it and the base model solved, it used more calls and tokens than the base model.
+
+Each run used a single seed, and the multi-harness run saw more data, 626 distinct tasks against 555 and 451M tokens against 162M, mostly because Claude Code rewrites its own history ([Training through a harness](./training-through-a-harness#from-calls-to-training-sequences)). It also took 46 hours to train against 32.
+
+### One adapter per harness
+
+The [harness-hub](https://huggingface.co/harness-hub) project trains one small LoRA adapter per model and per harness on the same base model, with RL inside unmodified agents (Pi, OpenCode and Hermes), so someone using one of those agents can load the adapter trained for it. According to [their write-up](https://huggingface.co/blog/harness-hub/harness-adapters), on held-out tasks the adapters make fewer tool calls than the base model while keeping or improving its accuracy, and the model card of their [LFM3-1.7B adapter for OpenCode](https://huggingface.co/harness-hub/LFM3-1.7B-opencode) reports 43% fewer tool calls on the data-analysis tasks both models solve. Against [reward hacking](../unit4/reward-hacking), a proxy checks every tool call and blocks clear attempts to take a shortcut, and a rollout with a blocked call scores 0.

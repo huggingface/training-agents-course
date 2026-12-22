@@ -1,0 +1,192 @@
+# Quiz
+
+These questions are a self-check. Nothing is graded or saved, and they don't count toward a certificate. Answer them on your own, without going back to the pages or asking your agent, and reread the parts behind the ones you miss. Some questions have more than one correct answer.
+
+### Q1: Why does a synchronous trainer like GRPOTrainer waste more time with agents than with single answers?
+
+<Question
+choices={[
+  {
+    text: "Agent rollouts need a larger learning rate, so each update takes longer",
+    explain: "The learning rate sets how big an update is. It doesn't change how long the trainer waits.",
+    correct: false
+  },
+  {
+    text: "Agent episodes are scored after every single turn, so the trainer pauses more",
+    explain: "The reward comes once, at the end of the episode. The waiting comes from the length of the episodes.",
+    correct: false
+  },
+  {
+    text: "Each step waits for the slowest episode, and episode lengths vary a lot",
+    explain: "Correct. One episode may finish in one tool call and another use all ten turns, and the trainer waits for the last one.",
+    correct: true
+  },
+  {
+    text: "GRPOTrainer can't run tools, so each episode has to be replayed",
+    explain: "It can run them. Unit 5 trained the agent with tools in GRPOTrainer.",
+    correct: false
+  }
+]}
+/>
+
+### Q2: What does `max_staleness` limit in AsyncGRPOTrainer?
+
+<Question
+choices={[
+  {
+    text: "How many weight updates old an attempt can be when it's trained on",
+    explain: "Correct. Generation is held back when it gets that far ahead, and older attempts are dropped. The default is 4.",
+    correct: true
+  },
+  {
+    text: "How long a single episode can run before it's cut off",
+    explain: "That's set by the turn and token limits of the episode.",
+    correct: false
+  },
+  {
+    text: "How many episodes vLLM runs at the same time",
+    explain: "That's `max_concurrent_rollouts`, 64 in the hands-on script.",
+    correct: false
+  },
+  {
+    text: "How far a token's probability ratio can move before it's left out",
+    explain: "That's the separate range of the correction, 0.5 to 5 by default. max_staleness counts weight updates.",
+    correct: false
+  }
+]}
+/>
+
+### Q3: Why should a sandbox never receive the training job's tokens?
+
+<Question
+choices={[
+  {
+    text: "A token in the environment makes the sandbox slower to start and stop",
+    explain: "A token has no effect on how fast a sandbox starts.",
+    correct: false
+  },
+  {
+    text: "Only traces pushed to public repos are at risk, and those are rare",
+    explain: "A live token in a private repo is still a leaked token. Revoke it if it ever ends up in a trace.",
+    correct: false
+  },
+  {
+    text: "The model's code can read it, and what it prints ends up in uploaded traces",
+    explain: "Correct. Agents do print their environment when they're stuck. Keep tokens out and scan traces before uploading them.",
+    correct: true
+  },
+  {
+    text: "The harness copies the sandbox's environment variables into the model's prompt",
+    explain: "It doesn't. The risk is the model's own code reading the environment and printing it.",
+    correct: false
+  }
+]}
+/>
+
+### Q4: When training through a real harness, why does the trainer keep the token IDs the inference engine used instead of rendering the captured messages again?
+
+<Question
+choices={[
+  {
+    text: "Rendering every captured message again is too slow at this scale",
+    explain: "Rendering takes little time. The re-rendered tokens can differ from the ones the model saw, and that is what breaks training.",
+    correct: false
+  },
+  {
+    text: "A second rendering may not give the tokens the model saw, so masks shift",
+    explain: "Correct. OpenEnv found a two-token mismatch on every one of 28 Qwen3.5-4B turns, and a run trained on those positions collapsed.",
+    correct: true
+  },
+  {
+    text: "Black-box harnesses don't use a chat template, so there's nothing to render",
+    explain: "They call a model that uses one. The problem is that a second rendering can differ from the first.",
+    correct: false
+  },
+  {
+    text: "The proxy only sees token IDs and never the messages the agent sends",
+    explain: "The proxy sees the agent's messages and gives its reply back as text. It keeps the token IDs because they're hard to get back later.",
+    correct: false
+  }
+]}
+/>
+
+### Q5: When you train through OpenCode, what does the capture proxy do?
+
+<Question
+choices={[
+  {
+    text: "It runs a copy of OpenCode's loop inside the trainer, next to vLLM",
+    explain: "That's what training through the harness avoids. The real agent runs in its sandbox, and the proxy listens to its model calls.",
+    correct: false
+  },
+  {
+    text: "It scores each run with the task's test and passes the reward to the agent",
+    explain: "The task's test scores the run. The agent never sees the reward.",
+    correct: false
+  },
+  {
+    text: "It rewrites OpenCode's system prompt to match the training template",
+    explain: "The agent runs unchanged, with its own prompt. Only its model URL and API key change.",
+    correct: false
+  },
+  {
+    text: "It forwards each call to vLLM and keeps token IDs, log-probs and a mask",
+    explain: "Correct. The agent only sees a model endpoint. The proxy turns its calls into training data without changing the agent.",
+    correct: true
+  }
+]}
+/>
+
+### Q6: Your async run went through 885 training tasks in 70 steps, and the synchronous run through 160 tasks in 40 steps. How should you compare them?
+
+<Question
+choices={[
+  {
+    text: "At the same step number, for example at step 40 of each run",
+    explain: "At step 40 the async run has seen far more tasks than the synchronous one.",
+    correct: false
+  },
+  {
+    text: "By the final training reward, since both use the same environment",
+    explain: "The training reward is noisy and isn't a held-out score. Compare data seen and time, then evaluate both.",
+    correct: false
+  },
+  {
+    text: "By tasks seen and by time, since async steps are packed by tokens",
+    explain: "Correct. The async trainer also drops groups with nothing to teach, so the two put different amounts of data in a step.",
+    correct: true
+  },
+  {
+    text: "By steps, since the async run learned more in each step than the synchronous one",
+    explain: "Steps hold different amounts of data, and the async run also saw more tasks, so steps don't compare. Even its higher score doesn't isolate the trainer.",
+    correct: false
+  }
+]}
+/>
+
+### Q7: Four OpenCode runs of the same task return the rewards 1.0, 0.0, 1.0 and None, because the fourth run's sandbox died before the test ran. What does TRL do with this group?
+
+<Question
+choices={[
+  {
+    text: "It counts None as 0, so the fourth run gets a negative advantage",
+    explain: "A run that couldn't be scored keeps None so that it isn't pushed down. Scored as 0, it would be punished even if its answer was right.",
+    correct: false
+  },
+  {
+    text: "It drops the whole group, since one of its runs couldn't be scored",
+    explain: "Only groups where every run got the same reward are dropped. The other three runs still differ.",
+    correct: false
+  },
+  {
+    text: "It leaves the fourth run out of the mean and spread, with advantage 0",
+    explain: "Correct. The other three are compared among themselves, with a mean of about 0.67, so the two passing runs go up and the failed one goes down.",
+    correct: true
+  },
+  {
+    text: "It reruns the fourth task in a new sandbox before computing advantages",
+    explain: "TRL doesn't rerun it. The run keeps its None reward and teaches nothing.",
+    correct: false
+  }
+]}
+/>
